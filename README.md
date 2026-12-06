@@ -123,3 +123,33 @@ node tools/levers.mjs 150      # how far each decision moves an even fight
 node tools/tune.mjs 10 400 9   # refit the enemy trim to target win rates
 node tools/sheet.mjs out.png   # contact sheet of every species and form
 ```
+
+## Balance
+
+Measured headlessly at Ascension 0. The bots shop and befriend the same greedy way; what differs is how they
+make the three decisions before a fight. Treat these as a yardstick, not as human win rates.
+
+| policy | what it does before each fight | expeditions won | lands cleared |
+|---|---|---|---|
+| careless | anyone, holding anything, standing anywhere | 0% of 200 | 1.2 |
+| autopilot | the AUTO and EQUIP BEST buttons, nothing more | 20% of 400 | 2.4 |
+| careful | starts from AUTO, keeps any change that wins more rehearsals | 41% of 80 | 3.5 |
+
+`tools/levers.mjs` isolates each decision. It takes 120 fights from bot expeditions, scales each enemy until
+AUTO wins half of them, then changes one decision and leaves the other two on AUTO:
+
+| decision | careless | AUTO | searched |
+|---|---|---|---|
+| who fights | 18% | 47% | 72% |
+| who holds what | 31% (no items at all: 2%) | 48% | 62% |
+| where they stand | 46% (front and back swapped: 28%) | 48% | 75% |
+
+AUTO places about as well as chance, and a considered placement is worth the most of the three.
+
+Enemy strength comes from composition first (numbers close to yours, more evolved creatures in later lands,
+held items) and then a per-land trim, `TUNE.foeMul`, fitted by `tools/tune.mjs` so that an autopilot given
+nine hearts wins nearly every fight in the first land (95% of packs, 90% of rivals, 85% of the Warden) and
+after that about 80% of packs, 70% of rivals and 60% of Wardens. It
+is fitted with nine hearts rather than the game's five so that late lands suit the teams a better-than-
+autopilot player brings there, not only the autopilot's luckiest runs. The trim sits between 0.55 and 1.26
+except for the second Warden (1.5), and enemy cards show the resulting numbers.

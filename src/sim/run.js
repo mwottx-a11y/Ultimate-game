@@ -20,7 +20,7 @@ export const TUNE = {
   foeStar2: [0.1, 0.5, 0.7, 0.62, 0.48, 0.4], foeStar3: [0, 0.03, 0.15, 0.32, 0.5, 0.6],
   // A trim on foes' health and damage, by land. Most of the climb is in who the foes are (numbers, stars, rarity, held items);
   // this only evens out what is left, so that a team fielded without thought wins a wild fight about two times in three.
-  foeMul: { pack: [0.55, 0.9, 1.08, 1.22, 1.3], rival: [0.6, 0.93, 0.86, 0.95, 1.03], warden: [0.54, 1.45, 1.1, 1.13, 1.1] },
+  foeMul: { pack: [0.55, 0.92, 1.07, 1.2, 1.26], rival: [0.62, 0.96, 0.84, 0.9, 0.96], warden: [0.55, 1.5, 1.09, 1.08, 0.97] },
   packDanger: 0.1, rivalDanger: 0.04, wardenDanger: 0.12, // and within a zone: the farther east, the tougher
   deepMul: 0.14, ascMul: 0.05,
   aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
