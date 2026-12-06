@@ -1,0 +1,301 @@
+// An expedition: everything that happens between the title screen and the summary, as plain data and
+// functions over it. No DOM, no rendering: the UI calls in, tools/sim.mjs plays whole runs headlessly.
+import { rng, mix32, clamp } from '../rng.js';
+import { COLS, HALF, ELEMS, CLASSES } from '../data/core.js';
+import { SPECIES, SPECIES_IDS, getSpecies, anomaly } from '../data/species.js';
+import { makeItem, sellValue, itemScore, CHARMS, CATCH_BASE } from '../data/items.js';
+import { rollQuirks, RELICS, RELIC_IDS, QUIRKS } from '../data/relics.js';
+import { Battle, teamTraits } from './battle.js';
+import { buildMap, BIOMES, T, walkable, MAP_W } from './zone.js';
+
+export const TUNE = {
+  hearts: 5, startGold: 4, startCharms: 5, benchCap: 8, zones: 5,
+  packN: [[1, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]],
+  rivalN: [3, 4, 5, 6, 7, 8], wardenN: [4, 5, 6, 7, 8, 9],
+  wildOdds: [[70, 25, 5, 0, 0], [45, 35, 17, 3, 0], [28, 32, 28, 10, 2], [18, 25, 32, 19, 6], [10, 18, 32, 28, 12]],
+  shopOdds: [[75, 25, 0, 0, 0], [60, 30, 10, 0, 0], [45, 33, 20, 2, 0], [30, 35, 27, 7, 1], [20, 30, 33, 14, 3], [12, 20, 33, 25, 10]],
+  monPrice: [0, 3, 5, 8, 12, 18], itemPrice: [4, 7, 12, 20, 36, 60], reroll: 2, xpPrice: 4, xpBuy: 4, healPrice: 6, rootPrice: 5,
+  rankNeed: [0, 4, 8, 14, 22, 34], maxRank: 6,
+  foeStar2: [0.04, 0.2, 0.4, 0.6, 0.8, 0.9], foeStar3: [0, 0, 0.03, 0.1, 0.22, 0.35],
+  foeMul: [0.72, 1.0, 1.25, 1.45, 1.65],                 // by zone: early zones are gentler than the numbers say
+  deepMul: 0.14, ascMul: 0.09,
+  aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
+};
+export const hooks = { seen() {}, caught() {} };
+
+let MUID = 1;
+const muid = () => 'm' + Date.now().toString(36) + (MUID++).toString(36);
+export const zoneLevel = z => 1 + 3 * z;
+const zi = (arr, z) => arr[Math.min(arr.length - 1, z)];
+
+export function makeMon(r, sp, o = {}) {
+  return { uid: muid(), sp, star: o.star || 1, lvl: o.lvl || 1, xp: 0, quirks: o.quirks || rollQuirks(r, o.quirkLuck || 0), aspect: o.aspect !== undefined ? o.aspect : (r.chance(o.aspectP ?? TUNE.aspect) ? r.pick(ELEMS.filter(e => e !== getSpecies(sp).elem)) : null), shiny: o.shiny !== undefined ? o.shiny : r.chance(TUNE.shiny), gear: [null, null], slot: null };
+}
+
+export function newRun({ seed, starter, meta = {}, asc = 0 }) {
+  const M = id => meta[id] || 0, r = rng(seed);
+  const run = {
+    v: 1, seed, asc, zi: 0, n: 0, hearts: TUNE.hearts + M('hearts'), maxHearts: TUNE.hearts + M('hearts'), gold: TUNE.startGold + 2 * M('purse'), rank: 1, xp: 0,
+    party: [], bag: [], charms: { twine: TUNE.startCharms + 2 * M('pouch'), silver: 0, star: 0 }, roots: M('cellar'), relics: [], meta: { voice: M('voice'), luck: M('luck'), bench: M('bench'), bank: M('bank') },
+    order: ['meadow', ...r.shuffle(['ember', 'tundra', 'mesa']), 'hollow'], z: null, over: false, won: false,
+    stats: { battles: 0, wins: 0, caught: 0, merges: 0, gold: 0, zones: 0, loot: 0, best: 0, newSpecies: 0 },
+  };
+  const s = makeMon(r, starter, { lvl: 1 + M('mentor'), aspect: null, shiny: false, quirkLuck: M('pedigree') ? 1 : 0 }); s.slot = [2, HALF]; run.party.push(s); hooks.caught(starter, 1);
+  if (M('heirloom')) run.relics.push(r.pick(RELIC_IDS.filter(id => id !== 'heartstone')));
+  genZone(run);
+  return run;
+}
+const R = run => rng(mix32(run.seed, ++run.n));          // a fresh stream for each decision, so saves stay in step
+
+// ---------- zones ----------
+const mapCache = new Map();
+export function mapOf(run) { const s = run.z.seed; if (!mapCache.has(s)) { if (mapCache.size > 3) mapCache.clear(); mapCache.set(s, buildMap(s)); } return mapCache.get(s); }
+export const biomeOf = run => BIOMES[run.z.biome];
+export const depthOf = run => run.zi;
+
+function speciesPool(run, r, odds, biome) {
+  const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]), z = run.z;
+  if (z && z.anoms.length && r.chance(TUNE.anomalyShare)) { const a = z.anoms.filter(id => getSpecies(id).cost <= cost + 1); if (a.length) return r.pick(a); }
+  const ids = SPECIES_IDS.filter(id => SPECIES[id].cost === cost);
+  return r.weighted(ids, id => (biome && biome.elems.includes(SPECIES[id].elem) ? 3.2 : 1));
+}
+function foeStar(run, r) { const z = run.zi, a = r(); return a < zi(TUNE.foeStar3, z) ? 3 : a < zi(TUNE.foeStar3, z) + zi(TUNE.foeStar2, z) ? 2 : 1; }
+
+export function genZone(run) {
+  const zi_ = run.zi, r = R(run), seed = mix32(run.seed, 7919 * (zi_ + 1)), deep = zi_ >= TUNE.zones;
+  const biome = deep ? r.pick(Object.keys(BIOMES)) : run.order[zi_];
+  const z = run.z = { seed, biome, ents: [], px: 0, py: 0, anoms: [], meter: r.weighted([[4, 4], [3, 4], [6, 8], [5, 4]], m => (zi_ === 0 ? (m[0] === 4 ? 1 : 0) : m[0] === 4 ? 5 : m[0] === 5 ? 1 : 2)), shop: null, clear: false, songSeed: mix32(seed, 99) };
+  const B = BIOMES[biome], map = mapOf(run), base = zoneLevel(zi_), nAnom = (zi_ === 0 ? 1 : 2) + (run.relics.includes('compass') ? 1 : 0) + (deep ? 1 : 0);
+  for (let k = 0; k < nAnom; k++) z.anoms.push(anomaly(mix32(seed, 31 + k), { elem: r.chance(0.6) ? r.pick(B.elems) : undefined, cost: r.weighted([1, 2, 3, 4, 5], c => zi(TUNE.wildOdds, zi_)[c - 1] + (c <= 3 ? 8 : 0)) }).id);
+  z.px = map.start.x; z.py = map.start.y;
+  let id = 1; const ent = (kind, x, y, data) => { const e = { id: id++, kind, x, y, done: false, ...data }; z.ents.push(e); return e; };
+  const free = (x, y) => walkable(map.t[y * map.w + x]) && !z.ents.some(e => Math.abs(e.x - x) < 2 && Math.abs(e.y - y) < 2);
+  const spotIn = (room, wantPath) => { for (let k = 0; k < 60; k++) { const a = r() * 6.28, d = r.range(0.2, 0.85) * room.rad, x = Math.round(room.x + Math.cos(a) * d), y = Math.round(room.y + Math.sin(a) * d); const tt = map.t[y * map.w + x]; if (free(x, y) && (wantPath || tt !== T.PATH)) return { x, y }; } return { x: room.x + 1, y: room.y }; };
+  // camp beside the trailhead, the warden at the far end
+  ent('camp', map.main[0].x - 2, map.main[0].y - 1, {});
+  ent('warden', map.gate.x, map.gate.y, { mons: null });
+  // side glades: shrine in one, chests in the others
+  const sides = r.shuffle(map.side), nChest = Math.max(1, sides.length - 1) + (run.relics.includes('compass') ? 1 : 0);
+  sides.forEach((s, i) => { const p = spotIn(s, false); if (i === 0) ent('shrine', p.x, p.y, { boons: null }); else ent('chest', p.x, p.y, {}); });
+  for (let k = sides.length - 1; k < nChest; k++) { const p = spotIn(map.main[r.int(1, 3)], false); ent('chest', p.x, p.y, {}); }
+  // rivals on the road between clearings (the first stretch is free)
+  const names = r.shuffle(RIVAL_NAMES);
+  map.corridors.forEach((c, i) => { if (i === 0 || !c.cells.length) return; const p = c.cells[Math.floor(c.cells.length / 2)]; ent('rival', p.x, p.y, { name: names[i], look: r.int(0, 5), theme: r.chance(0.6) ? r.pick(B.elems) : r.pick([...ELEMS, ...CLASSES]), tier: i, line: r.pick(RIVAL_LINES) }); });
+  // wild packs in the tall grass, nearest the trailhead first: they grow as you go
+  const patches = map.patches.slice().sort((a, b) => b.y - a.y), nP = patches.length, [lo, hi] = zi(TUNE.packN, zi_);
+  patches.forEach((p, i) => {
+    const f = nP > 1 ? i / (nP - 1) : 0, n = Math.round(lo + (hi - lo) * f), lvl = base + Math.floor(2.4 * f), alpha = !p.room?.main && r.chance(0.5) && zi_ > 0, mons = [], lead = speciesPool(run, r, zi(TUNE.wildOdds, zi_), B);
+    for (let k = 0; k < n + (alpha ? 1 : 0); k++) { const sp = k === 0 || r.chance(0.3) ? lead : speciesPool(run, r, zi(TUNE.wildOdds, zi_), B); mons.push(makeMon(r, sp, { lvl: lvl + (alpha ? 1 : 0), star: k === 0 && alpha ? Math.max(2, foeStar(run, r)) : zi_ === 0 ? 1 : foeStar(run, r), aspectP: alpha && k === 0 ? 0.6 : TUNE.aspect + 0.01 * zi_ })); }
+    ent('pack', p.x, p.y, { mons, alpha, rad: p.rad, hx: p.x, hy: p.y });
+  });
+  z.total = z.ents.filter(e => e.kind === 'pack' || e.kind === 'rival').length;
+  return z;
+}
+const RIVAL_NAMES = ['Drifter Ana', 'Scholar Brix', 'Twin Cato', 'Ranger Dell', 'Old Esme', 'Lookout Finn', 'Tinker Gwen', 'Hermit Holt', 'Courier Ives', 'Captain Juno', 'Stray Kit', 'Bard Lyle'];
+const RIVAL_LINES = ['"You look like you could use a lesson."', '"Nobody passes without a song."', '"My kin have been restless all day."', '"Hold there. Show me what you have tamed."', '"The warden pays me to test wanderers."', '"Careful. Mine bite on the off-beat."'];
+const WARDENS = {
+  meadow: { name: 'Warden Thessaly', boss: 'sproutle', line: '"The wood remembers every footstep. Let it judge yours."' },
+  ember: { name: 'Warden Kael', boss: 'magmite', line: '"Everything that enters the Reach is tempered, or it is ash."' },
+  tundra: { name: 'Warden Isolde', boss: 'icecub', line: '"Quiet, now. The snow is listening."' },
+  mesa: { name: 'Warden Rook', boss: 'cogling', line: '"Lightning never asks twice. Neither do I."' },
+  hollow: { name: 'The Maestro', boss: 'riftling', line: '"Every chorus ends. I am the silence after yours."' },
+};
+export const wardenOf = run => WARDENS[run.z.biome];
+
+// ---------- teams ----------
+export const teamCap = run => Math.min(8, run.rank + 2) + (run.relics.includes('bigtent') ? 1 : 0);
+export const benchCap = run => TUNE.benchCap + run.meta.bench;
+export const fielded = run => run.party.filter(m => m.slot);
+export const benched = run => run.party.filter(m => !m.slot);
+export const traitsOf = run => teamTraits(fielded(run), run.relics);
+export const monPower = m => { const sp = getSpecies(m.sp); return [0, 1, 1.25, 1.6, 2.1, 2.8][sp.cost] * [0, 1, 1.9, 3.5][m.star] * (1 + 0.07 * (m.lvl - 1)) * (1 + 0.06 * (m.gear || []).filter(Boolean).reduce((a, i) => a + itemScore(i), 0)); };
+
+const COL_ORDER = [2, 1, 3, 0, 4];
+// rows[0] is the front. Put tanks in front, shooters behind, everyone toward the middle.
+function formation(mons, rows) {
+  const want = m => { const c = getSpecies(m.sp).cls; return c === 'bulwark' || c === 'striker' ? 0 : c === 'stalker' || c === 'mender' ? 1 : 2; };
+  const used = new Set(), out = [];
+  for (const m of mons.slice().sort((a, b) => want(a) - want(b))) {
+    let placed = false;
+    for (const ri of [want(m), 1, 0, 2]) { for (const c of COL_ORDER) { const k = rows[ri] * COLS + c; if (!used.has(k)) { used.add(k); out.push({ mon: m, c, r: rows[ri] }); placed = true; break; } } if (placed) break; }
+  }
+  return out;
+}
+// field the strongest creatures that fit, in sensible rows (the AUTO button, and the bot)
+export function autoPlace(run) {
+  const cap = teamCap(run), pick = [], seen = new Set();
+  for (const m of run.party.slice().sort((a, b) => monPower(b) - monPower(a))) { if (pick.length >= cap) break; if (seen.has(m.sp)) continue; seen.add(m.sp); pick.push(m); }
+  for (const m of run.party.slice().sort((a, b) => monPower(b) - monPower(a))) { if (pick.length >= cap) break; if (!pick.includes(m)) pick.push(m); }
+  for (const m of run.party) m.slot = null;
+  for (const p of formation(pick, [HALF, HALF + 1, HALF + 2])) p.mon.slot = [p.c, p.r];
+}
+export function foeTeam(run, e) {
+  const r = rng(mix32(run.z.seed, e.id * 131)), z = run.zi, B = biomeOf(run), base = zoneLevel(z);
+  if (e.kind === 'pack') return formation(e.mons, [HALF - 1, HALF - 2, HALF - 3]);
+  if (!e.mons) {
+    const odds = zi(TUNE.wildOdds, z + 1), mons = [];
+    if (e.kind === 'rival') {
+      const n = Math.max(2, zi(TUNE.rivalN, z) - (e.tier <= 1 ? 1 : 0)), themed = SPECIES_IDS.filter(id => SPECIES[id].elem === e.theme || SPECIES[id].cls === e.theme);
+      for (let k = 0; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const pool = themed.filter(id => SPECIES[id].cost <= cost && !mons.some(m => m.sp === id)); const sp = pool.length && r.chance(0.75) ? r.weighted(pool, id => SPECIES[id].cost) : speciesPool(run, r, odds, B); mons.push(makeMon(r, sp, { lvl: base + e.tier, star: foeStar(run, r), aspectP: 0.05, shiny: false })); }
+    } else {
+      const W = wardenOf(run), n = zi(TUNE.wardenN, z), el = getSpecies(W.boss).elem, pool = SPECIES_IDS.filter(id => B.elems.includes(SPECIES[id].elem) && id !== W.boss);
+      mons.push(makeMon(r, W.boss, { lvl: base + 3, star: z >= 3 ? 3 : 2, aspect: z >= 2 ? r.pick(B.elems.filter(x => x !== el).concat(z >= 4 ? ['fire'] : [])) : null, shiny: false, quirks: ['hardy'] })); mons[0].boss = true;
+      for (let k = 1; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const p = pool.filter(id => SPECIES[id].cost <= Math.max(2, cost) && !mons.some(m => m.sp === id)); mons.push(makeMon(r, p.length ? r.weighted(p, id => SPECIES[id].cost) : speciesPool(run, r, odds, B), { lvl: base + 2, star: Math.max(z >= 1 ? 2 : 1, foeStar(run, r) - (z < 3 ? 1 : 0)), aspectP: 0.1, shiny: false })); }
+    }
+    e.mons = mons;
+  }
+  return formation(e.mons, [HALF - 1, HALF - 2, HALF - 3]).map(p => ({ ...p, boss: !!p.mon.boss }));
+}
+export const playerTeam = run => fielded(run).map(m => ({ mon: m, c: m.slot[0], r: m.slot[1] }));
+export function foeMul(run) { const z = run.zi, k = zi(TUNE.foeMul, z) * (1 + TUNE.deepMul * Math.max(0, z - TUNE.zones + 1)) * (1 + TUNE.ascMul * run.asc); return { hp: k, ad: k }; }
+export function makeBattle(run, e) {
+  const mine = playerTeam(run), els = new Set(mine.map(p => getSpecies(p.mon.sp).elem));
+  for (const p of foeTeam(run, e)) hooks.seen(p.mon.sp, p.mon.star);
+  return new Battle([mine, foeTeam(run, e)], { seed: mix32(run.seed, 1000 + run.stats.battles * 17 + e.id), relics: run.relics, foeMul: foeMul(run), pure: mine.length >= 3 && els.size === 1 });
+}
+
+// ---------- after a battle ----------
+export const interestOf = run => Math.min(3 + (run.relics.includes('piggy') ? 2 : 0) + run.meta.bank, Math.floor(run.gold / 10));
+export const xpNeed = m => 2 + m.lvl;
+function monXp(m, v, ups) { m.xp += v; while (m.xp >= xpNeed(m)) { m.xp -= xpNeed(m); m.lvl++; if (ups) ups.push(m.uid); } }
+export function tamerXp(run, v) { let up = 0; if (run.rank >= TUNE.maxRank) return 0; run.xp += v; while (run.rank < TUNE.maxRank && run.xp >= TUNE.rankNeed[run.rank]) { run.xp -= TUNE.rankNeed[run.rank]; run.rank++; up++; } if (run.rank >= TUNE.maxRank) run.xp = 0; return up; }
+export const lootLuck = run => 0.25 * run.meta.luck + (run.relics.includes('clover') ? 1.2 : 0);
+export function rollLoot(run, r, o = {}) { const it = makeItem(r, { ilvl: zoneLevel(run.zi) + (o.plus || 0), depth: run.zi, luck: lootLuck(run), min: o.min || 0, rar: o.rar }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, it.rar); return it; }
+
+export function afterBattle(run, e, sum) {
+  const r = R(run), win = sum.winner === 0, res = { win, kind: e.kind, gold: 0, interest: 0, xp: 0, rankUp: 0, loot: [], catchables: [], levelUps: [], relics: null, heartsLost: 0, coins: sum.gold, charms: 0 };
+  run.stats.battles++;
+  if (!win) { res.heartsLost = e.kind === 'warden' ? 2 : 1; run.hearts = Math.max(0, run.hearts - res.heartsLost); if (run.hearts <= 0) run.over = true; return res; }
+  run.stats.wins++; e.done = true;
+  const boss = e.kind === 'warden', rival = e.kind === 'rival';
+  res.interest = interestOf(run);
+  res.gold = (boss ? 10 : rival ? 5 : 2 + (e.alpha ? 2 : 0)) + sum.gold + ((boss || rival) && run.relics.includes('bounty') ? 2 : 0);
+  run.gold += res.gold + res.interest; run.stats.gold += res.gold + res.interest;
+  res.xp = (boss ? 5 : rival ? 3 : 2) + (run.relics.includes('scholar') ? 1 : 0); res.rankUp = tamerXp(run, res.xp);
+  for (const m of run.party) monXp(m, m.slot ? (boss ? 5 : rival ? 3 : 2) : 1, res.levelUps);
+  if (boss) { res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
+  else if (rival) { res.loot.push(rollLoot(run, r, { min: 1 })); if (r.chance(0.5)) { run.charms.twine++; res.charms = 1; } }
+  else { if (r.chance(e.alpha ? 1 : 0.38)) res.loot.push(rollLoot(run, r, { min: e.alpha ? 2 : 0 })); const seen = new Set(); for (const m of e.mons) { const k = m.sp + m.star + (m.aspect || '') + (m.shiny ? 's' : ''); if (!seen.has(k)) { seen.add(k); res.catchables.push(m); } } }
+  for (const it of res.loot) run.bag.push(it);
+  return res;
+}
+export function takeRelic(run, id) { run.relics.push(id); if (id === 'heartstone') { run.maxHearts += 2; run.hearts = Math.min(run.maxHearts, run.hearts + 2); } }
+
+// ---------- befriending and merging ----------
+export function catchChance(run, mon, charmId, tries = 0) {
+  const sp = getSpecies(mon.sp), ch = CHARMS.find(c => c.id === charmId);
+  return clamp(CATCH_BASE[sp.cost] - 0.14 * (mon.star - 1) + ch.bonus + 0.05 * run.meta.voice + (run.relics.includes('whistle') ? 0.2 : 0) + 0.15 * tries, 0.05, 1);
+}
+export const partyFull = run => run.party.length >= teamCap(run) + benchCap(run);
+// would adding this creature complete a merge (and so free two places)?
+export const wouldMerge = (run, mon) => mon.star < 3 && run.party.filter(m => m.sp === mon.sp && m.star === mon.star).length >= 2;
+export function tryCatch(run, mon, charmId, tries = 0) {
+  if (run.charms[charmId] <= 0) return null;
+  run.charms[charmId]--;
+  const ok = R(run)() < catchChance(run, mon, charmId, tries);
+  if (!ok) return { ok };
+  const m = { ...mon, uid: muid(), gear: [null, null], slot: null, xp: 0, boss: undefined }; if (run.relics.includes('nursery')) m.lvl += 2;
+  run.stats.caught++;
+  return { ok, mon: m, merges: addMon(run, m) };
+}
+export function addMon(run, m) {
+  run.party.push(m); hooks.caught(m.sp, m.star);
+  const merges = [];
+  for (let again = true; again;) {
+    again = false; const groups = {};
+    for (const x of run.party) if (x.star < 3) (groups[x.sp + ':' + x.star] || (groups[x.sp + ':' + x.star] = [])).push(x);
+    for (const k in groups) if (groups[k].length >= 3) {
+      const three = groups[k].sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || b.lvl - a.lvl).slice(0, 3), keep = three[0];
+      keep.star++; keep.lvl = Math.max(...three.map(x => x.lvl)); keep.aspect = keep.aspect || three[1].aspect || three[2].aspect; keep.shiny = three.some(x => x.shiny);
+      const qs = [...new Set(three.flatMap(x => x.quirks))]; keep.quirks = [...new Set([...keep.quirks, ...qs.filter(q => QUIRKS[q].rare)])].slice(0, 2); if (keep.quirks.length < 2 && qs.length > keep.quirks.length && keep.star === 3) keep.quirks.push(qs.find(q => !keep.quirks.includes(q)));
+      for (const x of three.slice(1)) { for (const it of x.gear) if (it) { const fi = keep.gear.indexOf(null); if (fi >= 0) keep.gear[fi] = it; else run.bag.push(it); } run.party.splice(run.party.indexOf(x), 1); }
+      merges.push({ uid: keep.uid, sp: keep.sp, star: keep.star }); hooks.caught(keep.sp, keep.star); run.stats.merges++; again = true; break;
+    }
+  }
+  return merges;
+}
+export function release(run, uid) { const i = run.party.findIndex(m => m.uid === uid); if (i < 0 || run.party.length <= 1) return 0; const m = run.party[i]; for (const it of m.gear) if (it) run.bag.push(it); run.party.splice(i, 1); const v = monValue(m); run.gold += v; return v; }
+export const monValue = m => Math.max(1, Math.floor(TUNE.monPrice[getSpecies(m.sp).cost] * [0, 1, 3, 9][m.star] * 0.6));
+export function useRoot(run, uid) { const m = run.party.find(x => x.uid === uid); if (!m || run.roots <= 0) return false; run.roots--; m.lvl++; return true; }
+
+// ---------- gear ----------
+export function equip(run, monUid, itemUid, slot) {
+  const m = run.party.find(x => x.uid === monUid), i = run.bag.findIndex(x => x.uid === itemUid); if (!m || i < 0) return false;
+  if (slot == null) { slot = m.gear.indexOf(null); if (slot < 0) slot = 0; }
+  const old = m.gear[slot]; m.gear[slot] = run.bag[i]; run.bag.splice(i, 1); if (old) run.bag.push(old); return true;
+}
+export function unequip(run, monUid, slot) { const m = run.party.find(x => x.uid === monUid); if (!m || !m.gear[slot]) return; run.bag.push(m.gear[slot]); m.gear[slot] = null; }
+export function sellItem(run, itemUid) { const i = run.bag.findIndex(x => x.uid === itemUid); if (i < 0) return 0; const v = sellValue(run.bag[i]); run.bag.splice(i, 1); run.gold += v; return v; }
+// hand every creature on the field the best gear in the bag (the bot, and the EQUIP BEST button)
+export function autoEquip(run) {
+  const all = [...run.bag]; for (const m of run.party) for (let s = 0; s < 2; s++) if (m.gear[s]) { all.push(m.gear[s]); m.gear[s] = null; }
+  all.sort((a, b) => itemScore(b) - itemScore(a));
+  const order = run.party.slice().sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || monPower(b) - monPower(a));
+  for (let s = 0; s < 2; s++) for (const m of order) { if (!all.length) break; m.gear[s] = all.shift(); }
+  run.bag = all;
+}
+
+// ---------- camp ----------
+export function rollShop(run) {
+  const r = R(run), odds = TUNE.shopOdds[Math.min(TUNE.shopOdds.length - 1, run.rank - 1 + (run.zi >= 2 ? 1 : 0))], B = biomeOf(run), base = zoneLevel(run.zi);
+  const mons = []; for (let k = 0; k < 4; k++) mons.push(makeMon(r, speciesPool(run, r, odds, null), { lvl: base, aspectP: 0.05 }));
+  const items = []; for (let k = 0; k < 3; k++) items.push(makeItem(r, { ilvl: base + 1, depth: run.zi, luck: lootLuck(run) + 0.6, min: k === 0 ? 1 : 0 }));
+  run.z.shop = { mons, items, healed: run.z.shop ? run.z.shop.healed : false };
+  for (const m of mons) hooks.seen(m.sp, m.star);
+  return run.z.shop;
+}
+export const monPrice = m => TUNE.monPrice[getSpecies(m.sp).cost] * (m.shiny ? 2 : 1) + (m.aspect ? 2 : 0);
+export const rerollPrice = run => (run.relics.includes('thrift') ? 1 : TUNE.reroll);
+export const shop = {
+  mon(run, i) { const s = run.z.shop, m = s.mons[i]; if (!m || run.gold < monPrice(m) || (partyFull(run) && !wouldMerge(run, m))) return null; run.gold -= monPrice(m); s.mons[i] = null; return addMon(run, m); },
+  item(run, i) { const s = run.z.shop, it = s.items[i]; if (!it || run.gold < TUNE.itemPrice[it.rar]) return false; run.gold -= TUNE.itemPrice[it.rar]; s.items[i] = null; run.bag.push(it); return true; },
+  charm(run, id) { const c = CHARMS.find(x => x.id === id); if (run.gold < c.price) return false; run.gold -= c.price; run.charms[id]++; return true; },
+  root(run) { if (run.gold < TUNE.rootPrice) return false; run.gold -= TUNE.rootPrice; run.roots++; return true; },
+  xp(run) { if (run.gold < TUNE.xpPrice || run.rank >= TUNE.maxRank) return -1; run.gold -= TUNE.xpPrice; return tamerXp(run, TUNE.xpBuy); },
+  heal(run) { if (run.gold < TUNE.healPrice || run.hearts >= run.maxHearts) return false; run.gold -= TUNE.healPrice; run.hearts++; return true; },
+  reroll(run) { const p = rerollPrice(run); if (run.gold < p) return false; run.gold -= p; rollShop(run); return true; },
+};
+
+// ---------- chests and shrines ----------
+export function openChest(run, e) {
+  const r = R(run); e.done = true;
+  const res = { gold: r.int(3, 6) + run.zi, loot: [rollLoot(run, r, { min: 1, plus: 1 })], charms: r.int(1, 2), silver: r.chance(0.35) ? 1 : 0, root: r.chance(0.4) ? 1 : 0 };
+  if (r.chance(0.3)) res.loot.push(rollLoot(run, r, {}));
+  run.gold += res.gold; run.stats.gold += res.gold; run.charms.twine += res.charms; run.charms.silver += res.silver; run.roots += res.root; for (const it of res.loot) run.bag.push(it);
+  return res;
+}
+export const BOONS = {
+  relic: { name: 'Old Relic', d: 'Take the relic resting on the altar.', icon: 'r_note' },
+  splice: { name: 'Splice', d: 'One creature takes on a second element, for good.', pick: m => !m.aspect, icon: 'b_splice' },
+  evolve: { name: 'Spring of Growth', d: 'A one-star creature evolves on the spot.', pick: m => m.star === 1, icon: 'b_evolve' },
+  pact: { name: 'Blood Pact', d: 'Lose a heart. Gain a legendary.', can: run => run.hearts > 1, icon: 'b_pact' },
+  vigor: { name: 'Wellspring', d: '+1 max heart, and all hearts restored.', icon: 'r_heart' },
+  train: { name: 'Old Master', d: 'Every creature you own gains 2 levels.', icon: 'b_train' },
+  hoard: { name: 'Buried Hoard', d: 'Gain 14 gold.', icon: 'coin' },
+  mutate: { name: 'Strange Pollen', d: 'One creature rerolls its quirks and gains a second.', pick: () => true, icon: 'b_mutate' },
+  charms: { name: 'Charm Maker', d: 'Gain 2 Silver Charms and a Star Charm.', icon: 'charm2' },
+};
+export function shrineBoons(run, e) {
+  if (!e.boons) { const r = R(run), ids = r.shuffle(Object.keys(BOONS)).slice(0, 3); e.boons = ids.map(id => ({ id, relic: id === 'relic' ? r.pick(RELIC_IDS.filter(x => !run.relics.includes(x))) : null, elem: id === 'splice' ? r.pick(ELEMS) : null })); }
+  return e.boons;
+}
+export function takeBoon(run, e, boon, monUid) {
+  const r = R(run), m = run.party.find(x => x.uid === monUid), res = { id: boon.id };
+  switch (boon.id) {
+    case 'relic': takeRelic(run, boon.relic); break;
+    case 'splice': if (!m) return null; m.aspect = boon.elem === getSpecies(m.sp).elem ? r.pick(ELEMS.filter(x => x !== boon.elem)) : boon.elem; break;
+    case 'evolve': if (!m || m.star !== 1) return null; m.star = 2; hooks.caught(m.sp, 2); res.merges = addMonCheck(run); break;
+    case 'pact': run.hearts--; res.item = rollLoot(run, r, { rar: 4, plus: 2 }); run.bag.push(res.item); break;
+    case 'vigor': run.maxHearts++; run.hearts = run.maxHearts; break;
+    case 'train': for (const x of run.party) x.lvl += 2; break;
+    case 'hoard': run.gold += 14; run.stats.gold += 14; break;
+    case 'mutate': if (!m) return null; { const q = rollQuirks(r, 1); if (q.length < 2) q.push(r.pick(Object.keys(QUIRKS).filter(x => x !== q[0]))); m.quirks = q; } break;
+    case 'charms': run.charms.silver += 2; run.charms.star += 1; break;
+  }
+  e.done = true; return res;
+}
+function addMonCheck(run) { const dummy = run.party.pop(); return addMon(run, dummy); }   // re-run the merge check after a star changed
+
+// ---------- moving on ----------
+export function nextZone(run) { run.zi++; genZone(run); }
+export function renownFor(run) { const s = run.stats; return Math.round((s.zones * 25 + s.wins * 2 + s.newSpecies * 6 + s.merges * 3 + (run.won ? 120 : 0)) * (1 + 0.25 * run.asc)); }

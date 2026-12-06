@@ -1,0 +1,240 @@
+// The overworld: walk a zone, meet what lives there. All rules are in sim/run.js; this is the walking and the windows.
+import Phaser from 'phaser';
+import { G, C, makeRoot, clear, txt, btn, box, tap, monTile, monName, traitChip, toast, toCss } from './kit.js';
+import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relicCard } from './panels.js';
+import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle } from './common.js';
+import { optionsSheet } from './title.js';
+import { mapOf, wardenOf, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf } from '../sim/run.js';
+import { teamTraits } from '../sim/battle.js';
+import { T, walkable, findPath, BIOMES } from '../sim/zone.js';
+import { getSpecies } from '../data/species.js';
+import { ELEM, TRAITS } from '../data/core.js';
+import { CHARMS } from '../data/items.js';
+import { RELICS } from '../data/relics.js';
+
+const SPEED = 4.8, RANGE = { pack: 0.95, rival: 2.3, chest: 1.0, shrine: 1.25, camp: 1.7, warden: 1.5 };
+
+export class WorldScene extends Phaser.Scene {
+  constructor() { super('world'); }
+  create(data = {}) {
+    const run = this.run = G.run; if (!run) { this.scene.start('title'); return; }
+    const map = this.map = mapOf(run); G.world.setBiome(run.z.biome); G.world.setMap(map); G.world.resetFx(); G.world.mode = '';
+    G.cond.onTick = null; G.cond.speed = 1; G.cond.pace = 0.88; Object.assign(G.cond.state, { drop: false, boss: false, prog: 0.25, kills: 0, bossHp: 1 });
+    G.cond.setMeter(run.z.meter[0], run.z.meter[1]); syncMix(run); G.audio.muffle(false);
+    if (data.retreat) { run.z.px = map.start.x; run.z.py = map.start.y; }
+    this.px = run.z.px; this.py = run.z.py; this.path = null; this.face = 1; this.moving = false; this.target = null; this.steer = null; this.alertT = 0; this.t = 0;
+    this.fol = { x: this.px, y: this.py + 0.9, moving: false, flip: 1, frame: null };
+    this.views = run.z.ents.map(e => this.view(e));
+    for (const v of this.views) v.cool = this.dist(v) < RANGE[v.kind] + 0.6;
+    this.build();
+    this.input.on('pointerdown', (p, over) => { if (over.length || this.modals) return; this.down = { x: p.x, y: p.y, t: this.time.now, id: p.id }; });
+    this.input.on('pointermove', p => { if (this.down && p.id === this.down.id && p.isDown && (this.time.now - this.down.t > 170 || Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14 * this.m.S)) this.steer = toCss(this, p.x, p.y); });
+    this.input.on('pointerup', p => { if (!this.down || p.id !== this.down.id) return; const d = this.down; this.down = null; if (this.steer) { this.steer = null; return; } if (!this.modals && Math.hypot(p.x - d.x, p.y - d.y) < 14 * this.m.S) this.tapAt(toCss(this, p.x, p.y)); });
+    this.scale.on('resize', this.onResize = () => this.build()); this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); this.savePos(); keep(this.run); });
+    if (data.fresh) this.banner(zoneTitle(run), BIOMES[run.z.biome].elems.map(e => ELEM[e].name).join(' and ') + ' creatures live here');
+    else if (data.retreat) toast(this, 'You fall back to camp', C.red);
+    else if (data.rankUp) toast(this, `Rank ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan);
+    if (run.over) this.time.delayedCall(300, () => endRun(this, run));
+  }
+  view(e) {
+    const v = { e, id: e.id, kind: e.kind, x: e.x, y: e.y, dx: e.x, dy: e.y, done: e.done, flip: 1, near: false, alert: false, still: true, look: e.look || 0, alpha: !!e.alpha, wait: Math.random() * 2, tx: e.x, ty: e.y, cool: false };
+    if (e.kind === 'pack') { const ms = e.mons.slice().sort((a, b) => monPower(b) - monPower(a)); v.frame = G.atlas.mon(ms[0]); v.frame2 = ms[1] ? G.atlas.mon(ms[1]) : null; v.elem = getSpecies(ms[0].sp).elem; }
+    if (e.kind === 'warden') v.frame = G.atlas.monSp(wardenOf(this.run).boss, this.run.zi >= 3 ? 3 : 2);
+    return v;
+  }
+  dist(v) { return Math.hypot(v.dx - this.px, v.dy - this.py); }
+  savePos() { const z = this.run.z, x = Math.round(this.px), y = Math.round(this.py); if (walkable(this.map.t[y * this.map.w + x])) { z.px = x; z.py = y; } }
+  ok(x, y) { const m = this.map, tx = Math.round(x), ty = Math.round(y); return tx >= 0 && ty >= 0 && tx < m.w && ty < m.h && walkable(m.t[ty * m.w + tx]); }
+  free(x, y) { const r = 0.26; return this.ok(x - r, y - r) && this.ok(x + r, y - r) && this.ok(x - r, y + r) && this.ok(x + r, y + r); }
+
+  tapAt(css) {
+    const w = G.world.unproject(css.x, css.y), m = this.map; let best = null, bd = 9;
+    // tapped on something? walk up to it
+    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; const d = Math.hypot(v.dx - w.x, v.dy - 0.5 - w.z); if (d < 1.1 && d < bd) { bd = d; best = { x: Math.round(v.dx), y: Math.round(v.dy) }; } }
+    if (!best) { bd = 9; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = Math.round(w.x) + dx, y = Math.round(w.z) + dy; if (x < 0 || y < 0 || x >= m.w || y >= m.h || !walkable(m.t[y * m.w + x])) continue; const d = Math.hypot(x - w.x, y - w.z); if (d < bd) { bd = d; best = { x, y }; } } }
+    if (!best) return;
+    const sx = Math.round(this.px), sy = Math.round(this.py), path = findPath(m, sx, sy, best.x, best.y);
+    if (path) { this.path = path; this.target = best; G.audio.sfx('ui'); }
+  }
+
+  update(time, ms) {
+    const dt = Math.min(0.05, ms / 1000), run = this.run; if (!run) return; this.t += dt;
+    const busy = this.modals > 0 || run.over;
+    let mvx = 0, mvy = 0;
+    if (!busy && this.alertT <= 0) {
+      if (this.steer) { const w = G.world.unproject(this.steer.x, this.steer.y), dx = w.x - this.px, dy = w.z - this.py, d = Math.hypot(dx, dy); this.path = null; this.target = null; if (d > 0.35) { mvx = dx / d; mvy = dy / d; } }
+      else if (this.path && this.path.length) { const n = this.path[0], dx = n.x - this.px, dy = n.y - this.py, d = Math.hypot(dx, dy); if (d < SPEED * dt + 0.02) { this.px = n.x; this.py = n.y; this.path.shift(); if (!this.path.length) { this.path = null; this.target = null; } } else { mvx = dx / d; mvy = dy / d; } }
+    } else if (busy) { this.steer = null; this.down = null; }
+    this.moving = !!(mvx || mvy);
+    if (this.moving) {
+      const nx = this.px + mvx * SPEED * dt, ny = this.py + mvy * SPEED * dt;
+      if (this.path) { this.px = nx; this.py = ny; } else { if (this.free(nx, this.py)) this.px = nx; if (this.free(this.px, ny)) this.py = ny; }
+      if (Math.abs(mvx) > 0.2) this.face = mvx > 0 ? 1 : -1;
+      this.stepT = (this.stepT || 0) + dt; if (this.stepT > 0.3) { this.stepT = 0; if (this.map.t[Math.round(this.py) * this.map.w + Math.round(this.px)] === T.TALL) G.world.burst(this.px, this.py, G.world.B.tall, 3, { spd: 1.2, y: 0.2, size: 0.1 }); }
+    }
+    // partner follows
+    const f = this.fol, fdx = this.px - f.x, fdy = this.py + 0.05 - f.y, fd = Math.hypot(fdx, fdy); f.moving = fd > 0.95;
+    if (f.moving) { const k = Math.min(fd - 0.9, SPEED * 1.1 * dt); f.x += fdx / fd * k; f.y += fdy / fd * k; if (Math.abs(fdx) > 0.1) f.flip = fdx > 0 ? 1 : -1; }
+    if (!f.frame || this.t - (f.at || 0) > 1) { f.at = this.t; const lead = fielded(run).slice().sort((a, b) => monPower(b) - monPower(a))[0] || run.party[0]; f.frame = lead ? G.atlas.mon(lead) : null; }
+    // the locals
+    let near = null;
+    for (const v of this.views) {
+      v.done = v.e.done;
+      if (v.kind === 'pack' && !v.done) {
+        v.wait -= dt; const dx = v.tx - v.dx, dy = v.ty - v.dy, d = Math.hypot(dx, dy); v.still = d < 0.05;
+        if (!v.still && !busy) { const k = Math.min(d, (v.alpha ? 0.7 : 1.0) * dt); v.dx += dx / d * k; v.dy += dy / d * k; if (Math.abs(dx) > 0.05) v.flip = dx > 0 ? 1 : -1; }
+        else if (v.wait <= 0) { v.wait = 1 + Math.random() * 3; for (let k = 0; k < 6; k++) { const a = Math.random() * 6.28, rr = Math.random() * v.e.rad, x = Math.round(v.e.hx + Math.cos(a) * rr), y = Math.round(v.e.hy + Math.sin(a) * rr); if (this.map.t[y * this.map.w + x] === T.TALL) { v.tx = x; v.ty = y; break; } } }
+      }
+      const d = this.dist(v); v.near = v.kind === 'pack' && d < 3.2; v.alert = false;
+      if (busy) continue;
+      if (v.kind === 'rival') { if (!v.done && d < RANGE.rival) { v.alert = true; near = v; } continue; }
+      if (v.cool) { if (d > RANGE[v.kind] + 1.1) v.cool = false; continue; }
+      if (d < RANGE[v.kind] && (!v.done || v.kind === 'warden' || v.kind === 'camp')) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; near = near || v; }
+    }
+    if (near && !busy) {
+      if (near.kind === 'rival') { if (this.alertT <= 0) { this.alertT = 0.55; G.audio.sfx('warn'); this.path = null; this.target = null; this.steer = null; } this.alertT -= dt; if (this.alertT <= 0) { this.alertT = 0; this.meet(near); } }
+      else { near.cool = true; this.path = null; this.target = null; this.steer = null; this.down = null; this.meet(near); }
+    } else this.alertT = 0;
+    G.world.drawOverworld({ map: this.map, px: this.px, py: this.py, moving: this.moving, face: this.face, look: 0, follower: f, ents: this.views, beat: G.cond.pulse, target: this.target }, dt);
+    this.hudT = (this.hudT || 0) + dt; if (this.hudT > 0.5) { this.hudT = 0; this.tickHud(); }
+  }
+  meet(v) { this.savePos(); const k = v.kind; if (k === 'pack' || k === 'rival') this.preview(v); else if (k === 'chest') this.chest(v); else if (k === 'shrine') this.shrine(v); else if (k === 'camp') this.camp(v); else if (k === 'warden') (v.e.done ? this.portal(v) : this.preview(v)); }
+
+  // ---------- HUD ----------
+  build() {
+    clear(this); makeRoot(this); const m = this.m, r = this.root;
+    this.hudC = this.add.container(0, 0); r.add(this.hudC); this.hud();
+    btn(this, r, 50, m.UH - m.bot - 26, 88, 36, 'PARTY', () => partyScreen(this, this.run, { onChange: () => { syncMix(this.run); this.hud(); } }), { icon: 'paw', size: 13 });
+    btn(this, r, m.UW - 30, m.UH - m.bot - 26, 44, 36, '', () => this.pause(), { icon: 'gear', iconScale: 2 });
+    this.song = txt(this, r, m.cx + 22, m.UH - m.bot - 26, '', 10, C.dim); this.songIc = this.add.image(0, m.UH - m.bot - 26, 'atlas', 'note').setTint(0xff5ccd); r.add(this.songIc);
+    // minimap
+    const mp = this.map, k = 2, mx = m.UW - mp.w * k - 6, my = m.top + 54, g = this.add.graphics(); r.add(g); this.mini = { x: mx, y: my, k };
+    g.fillStyle(0x0d0b1a, 0.55); g.fillRect(mx - 2, my - 2, mp.w * k + 4, mp.h * k + 4);
+    const B = BIOMES[this.run.z.biome];
+    for (let y = 0; y < mp.h; y++) for (let x = 0; x < mp.w; x++) { const t = mp.t[y * mp.w + x]; if (!walkable(t)) continue; g.fillStyle(t === T.PATH ? B.path : t === T.TALL ? B.tall : B.g1, 0.9); g.fillRect(mx + x * k, my + y * k, k, k); }
+    this.dots = this.add.graphics(); r.add(this.dots); this.tickHud();
+  }
+  hud() {
+    const c = this.hudC, m = this.m, run = this.run; c.removeAll(true);
+    const g = this.add.graphics(); g.fillStyle(0x0d0b1a, 0.6); g.fillRect(0, 0, m.UW, m.top + 48); c.add(g);
+    let x = 10; const y = m.top + 14;
+    for (let i = 0; i < run.maxHearts; i++) { c.add(this.add.image(x, y, 'atlas', 'heart').setScale(1.5).setTint(i < run.hearts ? 0xff5c7a : 0x3a3658)); x += 13; }
+    x += 8; c.add(this.add.image(x, y, 'atlas', 'coin').setScale(1.5).setTint(0xffcd75)); txt(this, c, x + 10, y, String(run.gold), 14, C.gold, 0, 0.5, { bold: true });
+    const total = run.charms.twine + run.charms.silver + run.charms.star; x += 44; c.add(this.add.image(x, y, 'atlas', 'charm0').setScale(1.5)); txt(this, c, x + 11, y, String(total), 13, C.text, 0, 0.5);
+    txt(this, c, m.UW - 8, y, zoneTitle(run), 12, C.text, 1, 0.5, { bold: true });
+    const y2 = m.top + 34, max = run.rank >= TUNE.maxRank;
+    txt(this, c, 8, y2, `RANK ${run.rank}`, 11, C.cyan, 0, 0.5, { bold: true });
+    g.fillStyle(0x0d0b1a); g.fillRect(58, y2 - 3, 70, 6); g.fillStyle(0x73eff6); g.fillRect(59, y2 - 2, 68 * (max ? 1 : run.xp / TUNE.rankNeed[run.rank]), 4);
+    txt(this, c, 134, y2, `team ${fielded(run).length}/${teamCap(run)}`, 10, C.dim, 0, 0.5);
+    const left = run.z.ents.filter(e => !e.done && (e.kind === 'pack' || e.kind === 'rival')).length;
+    txt(this, c, m.UW - 8, y2, run.z.clear ? 'the gate is open' : `${left} wild · warden waits`, 10, run.z.clear ? C.green : C.dim, 1, 0.5);
+    // relics, small, under the bar
+    run.relics.slice(0, 12).forEach((id, i) => { const R = RELICS[id], ic = this.add.image(12 + i * 18, m.top + 60, 'atlas', R.icon).setScale(1.5).setTint(R.tint || 0xffcd75); c.add(ic); tap(this, ic, 18, 18, () => relicCard(this, id), { base: 1.5 }); });
+  }
+  tickHud() {
+    if (!this.song || !this.song.active) return;
+    const s = G.audio.info() || 'tap to wake the band'; if (s !== this.song.text) { this.song.setText(s); this.songIc.x = this.song.x - this.song.width / 2 - 8; }
+    const d = this.dots, mi = this.mini; if (!d) return; d.clear();
+    const col = { pack: 0xff8a5c, rival: 0xff5c7a, chest: 0xffcd75, shrine: 0x73eff6, camp: 0xffa04d, warden: 0xff5ccd };
+    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; d.fillStyle(v.kind === 'warden' && v.done ? 0xa7f070 : col[v.kind], 1); const s2 = v.kind === 'warden' || v.kind === 'camp' ? 4 : 3; d.fillRect(mi.x + v.dx * mi.k - s2 / 2 + 1, mi.y + v.dy * mi.k - s2 / 2 + 1, s2, s2); }
+    d.fillStyle(0xffffff, 1); d.fillRect(mi.x + this.px * mi.k - 1, mi.y + this.py * mi.k - 1, 4, 4);
+  }
+  banner(title, sub) {
+    const m = this.m, c = this.add.container(0, 0); this.root.add(c); c.setDepth(40);
+    const g = this.add.graphics(); g.fillStyle(0x0d0b1a, 0.7); g.fillRect(0, m.UH * 0.3 - 34, m.UW, 68); c.add(g);
+    txt(this, c, m.cx, m.UH * 0.3 - 8, title, 26, C.gold, 0.5, 0.5, { bold: true }); txt(this, c, m.cx, m.UH * 0.3 + 18, sub, 12, C.text);
+    this.tweens.add({ targets: c, alpha: 0, delay: 2200, duration: 600, onComplete: () => c.destroy(true) });
+  }
+  pause() {
+    const run = this.run;
+    optionsSheet(this, null, [
+      { label: 'SAVE AND QUIT TO TITLE', cb: () => { this.savePos(); keep(run); this.scene.start('title'); } },
+      { label: 'ABANDON EXPEDITION', danger: true, cb: () => confirm(this, 'Abandon the expedition?', 'It ends here. You keep the Renown earned so far.', () => endRun(this, run, { quit: true }), { yes: 'ABANDON' }) },
+    ]);
+  }
+
+  // ---------- encounters ----------
+  foeRow(c, x, y, w, mons, o = {}) {
+    const n = mons.length, size = Math.min(52, (w - 4) / Math.max(4, Math.min(n, 5)) - 6), per = Math.min(n, 5), rows = Math.ceil(n / per);
+    mons.forEach((mn, i) => { const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), t = monTile(this, c, x + w / 2 + ((i % per) - (inRow - 1) / 2) * (size + 6), y + size / 2 + row * (size + 6), mn, size); tap(this, t, size, size, () => monCard(this, mn)); if (o.hint && wouldMerge(this.run, mn)) txt(this, c, t.x, t.y + size / 2 + 1, 'EVOLVES', 8, C.gold, 0.5, 0.5, { bold: true }); });
+    const tr = teamTraits(mons, []), act = Object.entries(tr).filter(([, v]) => v.tier >= 0).sort((a, b) => b[1].tier - a[1].tier).slice(0, 5); let tx = x + w / 2 - act.length * 27;
+    const ty = y + rows * (size + 6) + 14; act.forEach(([t, v]) => { traitChip(this, c, tx, ty, t, v.count, v.tier, { w: 50 }); tx += 54; });
+    return rows * (size + 6) + (act.length ? 30 : 4);
+  }
+  preview(v) {
+    const run = this.run, e = v.e, k = e.kind, W = k === 'warden' ? wardenOf(run) : null;
+    const mons = k === 'pack' ? e.mons : foeTeam(run, e).map(p => p.mon), rows = Math.ceil(mons.length / 5);
+    const s = sheet(this, k === 'pack' ? (e.alpha ? 'ALPHA PACK' : 'WILD PACK') : k === 'rival' ? e.name.toUpperCase() : W.name.toUpperCase(), { h: 196 + rows * 58 + (k === 'pack' ? 0 : 24), modal: k === 'rival', color: k === 'pack' ? (e.alpha ? C.gold : C.green) : C.red, border: k === 'pack' ? 0xa7f070 : 0xff5c7a });
+    let y = s.y + 2;
+    if (k !== 'pack') { txt(this, s.c, s.cx, y + 8, k === 'rival' ? e.line : W.line, 11, C.text, 0.5, 0.5, { wrap: s.w - 10 }); y += 30; }
+    else { txt(this, s.c, s.cx, y + 4, e.alpha ? 'Bigger, meaner, and always carrying something good.' : 'Win, and you may befriend one of them.', 11, C.dim); y += 20; }
+    y += this.foeRow(s.c, s.x, y, s.w, mons, { hint: k === 'pack' });
+    txt(this, s.c, s.cx, s.y + s.h - 50, k === 'warden' ? 'Defeat costs 2 hearts. Victory opens the way on.' : 'Defeat costs a heart.', 10, C.dim);
+    const bw = (s.w - 8) / 2, by = s.y + s.h - 20;
+    btn(this, s.c, s.x + bw / 2, by, bw, 36, k === 'rival' ? 'FALL BACK' : k === 'warden' ? 'NOT YET' : 'LEAVE', () => { s.close(); if (k === 'rival') { this.px = this.map.start.x; this.py = this.map.start.y; this.fol.x = this.px; this.fol.y = this.py + 0.9; this.savePos(); toast(this, 'You fall back to camp', C.dim); } }, {});
+    btn(this, s.c, s.x + bw * 1.5 + 8, by, bw, 36, 'FIGHT', () => { s.close(); this.toBattle(e); }, { fill: 0x4a2030, border: 0xff5c7a, icon: 'sword', sfx: 'wave' });
+  }
+  toBattle(e) { this.savePos(); keep(this.run); G.world.flash(0xffffff, 0.7); this.scene.start('battle', { id: e.id }); }
+  chest(v) {
+    const run = this.run, res = openChest(run, v.e); G.audio.sfx('chest'); G.world.burst(v.dx, v.dy, 0xffcd75, 24, { spd: 3, up: 3 }); G.world.haptic(20);
+    const s = sheet(this, 'TREASURE', { h: 150 + res.loot.length * 34, onClose: () => { this.hud(); keep(run); } });
+    const bits = [`+${res.gold} gold`, `+${res.charms} Twine Charm${res.charms > 1 ? 's' : ''}`]; if (res.silver) bits.push('+1 Silver Charm'); if (res.root) bits.push('+1 Sweetroot');
+    txt(this, s.c, s.cx, s.y + 12, bits.join('  ·  '), 12, C.gold, 0.5, 0.5, { wrap: s.w - 8 });
+    res.loot.forEach((it, i) => itemRow(this, s.c, s.x, s.y + 36 + i * 34, s.w, it, () => itemCard(this, it)));
+    btn(this, s.c, s.cx, s.y + s.h - 20, 140, 34, 'TAKE IT ALL', () => s.close(), { fill: 0x2a4a30, border: 0xa7f070, sfx: 'coin' });
+    this.hud();
+  }
+  shrine(v) {
+    const run = this.run, e = v.e, boons = shrineBoons(run, e), s = sheet(this, 'WAYSIDE SHRINE', { h: 340, color: C.cyan, border: 0x73eff6 });
+    txt(this, s.c, s.cx, s.y + 6, 'Choose one blessing. The shrine sleeps after.', 11, C.dim);
+    boons.forEach((b, i) => {
+      const B = BOONS[b.id], y = s.y + 24 + i * 78, g = this.add.graphics(), R = b.relic ? RELICS[b.relic] : null, can = (!B.can || B.can(run)) && (!B.pick || run.party.some(B.pick));
+      box(g, s.x, y, s.w, 72, 0x16142c, 0x4a4670); s.c.add(g);
+      s.c.add(this.add.image(s.x + 22, y + 26, 'atlas', R ? R.icon : B.icon).setScale(3).setTint(R ? R.tint || 0xffcd75 : 0x9af4ff));
+      txt(this, s.c, s.x + 46, y + 12, R ? `${B.name}: ${R.name}` : b.elem ? `${B.name}: ${ELEM[b.elem].name}` : B.name, 13, C.gold, 0, 0.5, { bold: true });
+      txt(this, s.c, s.x + 46, y + 22, R ? R.d : B.d, 10, C.text, 0, 0, { wrap: s.w - 120 });
+      const take = mon => { const res = takeBoon(run, e, b, mon && mon.uid); if (!res) return; s.close(); G.audio.sfx('levelup'); G.world.flash(0x9af4ff, 0.5); G.world.burst(v.dx, v.dy, 0x9af4ff, 30, { spd: 3, up: 4 }); syncMix(run); this.hud(); keep(run); if (res.merges && res.merges.length) celebrate(this, run, res.merges); else if (res.item) itemCard(this, res.item); else toast(this, B.name, C.cyan); };
+      btn(this, s.c, s.x + s.w - 38, y + 36, 64, 34, 'TAKE', () => (B.pick ? pickMon(this, run, B.name, B.pick, take, { note: B.d }) : take(null)), { fill: 0x203a4a, border: 0x73eff6, size: 13 }).setDisabled(!can);
+    });
+    btn(this, s.c, s.cx, s.y + s.h - 18, 120, 30, 'LATER', () => s.close(), { size: 12 });
+  }
+  camp(v) {
+    const run = this.run; if (!run.z.shop) rollShop(run);
+    const sh = run.z.shop, s = sheet(this, 'CAMP', { h: 500, onClose: () => { syncMix(run); this.hud(); keep(run); }, color: '#ffa04d', border: 0xffa04d }), c = s.c, redo = () => { s.close(); this.camp(v); };
+    txt(this, c, s.x + s.w - 34, s.y - 18, `${run.gold} gold`, 14, C.gold, 1, 0.5, { bold: true });
+    txt(this, c, s.x, s.y + 6, `Up to ${teamCap(run)} fight, ${run.party.length} travel with you. Interest: +1 gold per 10 saved.`, 9, C.dim, 0, 0.5);
+    sh.mons.forEach((mn, i) => {
+      const x = s.x + s.w * (i + 0.5) / 4, y = s.y + 48;
+      if (!mn) { const g = this.add.graphics(); box(g, x - 30, y - 30, 60, 60, 0x141226, 0x2a2844); c.add(g); txt(this, c, x, y, 'sold', 10, '#3a3658'); return; }
+      const own = run.party.filter(p => p.sp === mn.sp && p.star === mn.star).length, t = monTile(this, c, x, y, mn, 60, { border: own >= 2 ? 0xffd24d : undefined }); tap(this, t, 60, 60, () => monCard(this, mn));
+      txt(this, c, x, y + 38, monName(mn).slice(0, 12), 10, C.text);
+      if (own) txt(this, c, x, y - 36, own >= 2 ? 'EVOLVES!' : 'have 1', 9, own >= 2 ? C.gold : C.dim, 0.5, 0.5, { bold: own >= 2 });
+      btn(this, c, x, y + 58, 66, 26, `${monPrice(mn)}g`, () => {
+        if (partyFull(run) && !wouldMerge(run, mn)) { G.audio.sfx('deny'); toast(this, 'No room: release a creature first', C.red); return; }
+        const mg = shop.mon(run, i); if (!mg) { G.audio.sfx('deny'); return; } redo(); if (mg.length) celebrate(this, run, mg);
+      }, { size: 13, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', icon: 'coin', iconScale: 1, iconTint: 0xffcd75 }).setDisabled(run.gold < monPrice(mn));
+    });
+    let y = s.y + 134;
+    sh.items.forEach((it, i) => { if (it) itemRow(this, c, s.x, y + i * 34, s.w, it, () => itemCard(this, it, [{ label: `BUY ${TUNE.itemPrice[it.rar]}g`, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', cb: () => { if (!shop.item(run, i)) { G.audio.sfx('deny'); toast(this, 'Not enough gold', C.red); } redo(); } }]), { right: TUNE.itemPrice[it.rar] + 'g' }); else { const g = this.add.graphics(); box(g, s.x, y + i * 34, s.w, 30, 0x141226, 0x2a2844); c.add(g); txt(this, c, s.cx, y + i * 34 + 15, 'sold', 10, '#3a3658'); } });
+    y += 3 * 34 + 20;
+    const cell = (i, label, sub, price, icon, tint, cb, off) => { const bw = (s.w - 16) / 3, x = s.x + bw / 2 + (i % 3) * (bw + 8), yy = y + Math.floor(i / 3) * 62; const b = btn(this, c, x, yy, bw, 38, `${price}g`, () => { if (cb() === false || cb.failed) G.audio.sfx('deny'); redo(); }, { size: 13, icon, iconScale: 2, iconTint: tint, fill: 0x2a2650, sfx: 'buy' }); b.setDisabled(off || run.gold < price); txt(this, c, x, yy + 27, label, 10, C.text); if (sub) txt(this, c, x, yy - 26, sub, 9, C.dim); };
+    CHARMS.forEach((ch, i) => cell(i, ch.name, `have ${run.charms[ch.id]}`, ch.price, ch.icon, undefined, () => shop.charm(run, ch.id)));
+    cell(3, 'Sweetroot (+1 level)', `have ${run.roots}`, TUNE.rootPrice, 'sweetroot', undefined, () => shop.root(run));
+    cell(4, 'Mend a heart', `${run.hearts}/${run.maxHearts}`, TUNE.healPrice, 'heart', 0xff5c7a, () => shop.heal(run), run.hearts >= run.maxHearts);
+    cell(5, `Train (+${TUNE.xpBuy} rank XP)`, run.rank >= TUNE.maxRank ? 'max rank' : `rank ${run.rank}: ${run.xp}/${TUNE.rankNeed[run.rank]}`, TUNE.xpPrice, 'arrow', 0x73eff6, () => { const up = shop.xp(run); if (up > 0) { G.audio.sfx('levelup'); toast(this, `Rank ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan); } return up >= 0; }, run.rank >= TUNE.maxRank);
+    const bw = (s.w - 8) / 2, by = s.y + s.h - 18;
+    btn(this, c, s.x + bw / 2, by, bw, 32, `NEW STOCK ${rerollPrice(run)}g`, () => { if (shop.reroll(run)) redo(); else G.audio.sfx('deny'); }, { size: 12, sfx: 'buy' }).setDisabled(run.gold < rerollPrice(run));
+    btn(this, c, s.x + bw * 1.5 + 8, by, bw, 32, 'PARTY', () => partyScreen(this, run, { onChange: redo }), { size: 12, icon: 'paw' });
+  }
+  portal(v) {
+    const run = this.run, final = run.won && run.zi === TUNE.zones - 1, left = run.z.ents.filter(e => !e.done && e.kind === 'pack').length, chests = run.z.ents.filter(e => !e.done && (e.kind === 'chest' || e.kind === 'shrine')).length;
+    const s = sheet(this, final ? 'THE MAESTRO IS SILENT' : 'THE WAY ON', { h: 210, color: C.gold });
+    const next = run.zi + 1 < TUNE.zones ? BIOMES[run.order[run.zi + 1]].name : 'the deep wilds, where nothing is the same twice';
+    txt(this, s.c, s.x + 4, s.y + 4, final ? 'Five lands, five wardens, one chorus: yours. You can go home a legend, or walk on into the deep wilds, where the lands shuffle and the foes keep growing.' : `Beyond the gate lies ${next}. You cannot come back.`, 12, C.text, 0, 0, { wrap: s.w - 8 });
+    if (left + chests) txt(this, s.c, s.x + 4, s.y + 86, `Still here: ${left ? left + ' wild pack' + (left > 1 ? 's' : '') : ''}${left && chests ? ', ' : ''}${chests ? chests + ' unopened find' + (chests > 1 ? 's' : '') : ''}.`, 11, C.pink, 0, 0, { wrap: s.w - 8 });
+    const bw = (s.w - 8) / 2, by = s.y + s.h - 20, go = () => { s.close(); nextZone(run); keep(run); zoneSong(run); G.audio.sfx('wave'); G.world.flash(0xffffff, 0.8); this.scene.restart({ fresh: true }); };
+    if (final) { btn(this, s.c, s.x + bw / 2, by, bw, 36, 'GO HOME', () => { s.close(); endRun(this, run); }, { fill: 0x2a4a30, border: 0xa7f070 }); btn(this, s.c, s.x + bw * 1.5 + 8, by, bw, 36, 'GO DEEPER', go, { fill: 0x3a2040, border: 0xff5ccd }); }
+    else { btn(this, s.c, s.x + bw / 2, by, bw, 36, 'STAY', () => s.close(), {}); btn(this, s.c, s.x + bw * 1.5 + 8, by, bw, 36, 'TRAVEL ON', go, { fill: 0x2a4a30, border: 0xa7f070 }); }
+  }
+}
+export { traitsOf, TRAITS };

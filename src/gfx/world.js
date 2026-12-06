@@ -1,0 +1,342 @@
+// three.js renderer. Immediate mode: every frame two instanced sprite batches (solid and additive) are rebuilt
+// from game state, over a shader-drawn ground. One renderer serves the overworld, the battle board and the
+// title screen; Phaser draws the HUD on a transparent canvas above it.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { T, BIOMES } from '../sim/zone.js';
+import { ELEM, COLS, ROWS, HALF, cellX, cellZ, HEX_W } from '../data/core.js';
+
+const TAU = Math.PI * 2, PPU = 12;
+const hash = (x, z, s = 0) => { const n = Math.sin(x * 127.1 + z * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); };
+
+const SPRITE_VS = `
+attribute vec3 iPos; attribute vec4 iSR; attribute vec4 iUV; attribute vec4 iCol;
+uniform vec3 uCenter;
+varying vec2 vUv; varying vec4 vCol; varying float vD;
+void main(){
+  vUv = iUV.xy + uv * iUV.zw; vCol = iCol;
+  vec2 p = position.xy; vec3 wp;
+  if (iSR.w > 0.5) { vec2 q = vec2(p.x, p.y - 0.5) * iSR.xy; float c = cos(iSR.z), s = sin(iSR.z); q = vec2(q.x*c - q.y*s, q.x*s + q.y*c); wp = iPos + vec3(q.x, 0.0, q.y); }
+  else { vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); wp = iPos + right * p.x * iSR.x + up * p.y * iSR.y; }
+  vD = length(iPos.xz - uCenter.xz);
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}`;
+const SPRITE_FS = `
+uniform sampler2D map; uniform vec3 uFog; uniform float uAdd; uniform vec2 uFogR;
+varying vec2 vUv; varying vec4 vCol; varying float vD;
+void main(){
+  vec4 t = texture2D(map, vUv);
+  float fog = smoothstep(uFogR.x, uFogR.y, vD);
+  if (uAdd > 0.5) { gl_FragColor = vec4(t.rgb * vCol.rgb * t.a * min(vCol.a, 1.6) * 0.7 * (1.0 - fog), 1.0); return; }
+  if (t.a < 0.5) discard;
+  vec3 col = t.rgb * vCol.rgb;
+  col = mix(col, vec3(1.0), clamp(vCol.a, 0.0, 1.0));     // hit flash
+  if (vCol.a < 0.0) col = mix(col, vec3(dot(col, vec3(0.33))) * 0.6, -vCol.a);   // greyed out
+  gl_FragColor = vec4(mix(col, uFog, fog), 1.0);
+}`;
+
+class Batch {
+  constructor(cap, tex, additive, frames, size) {
+    this.cap = cap; this.n = 0; this.frames = frames; this.as = size; this.additive = additive;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const mk = (name, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
+    this.aPos = mk('iPos', 3); this.aSR = mk('iSR', 4); this.aUV = mk('iUV', 4); this.aCol = mk('iCol', 4);
+    this.uniforms = { map: { value: tex }, uFog: { value: new THREE.Color() }, uCenter: { value: new THREE.Vector3() }, uAdd: { value: additive ? 1 : 0 }, uFogR: { value: new THREE.Vector2(12, 20) } };
+    const m = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: SPRITE_VS, fragmentShader: SPRITE_FS, side: THREE.DoubleSide, transparent: additive, depthWrite: !additive, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 2 : 1; this.geo = g;
+  }
+  begin() { this.n = 0; }
+  // billboard anchored at its feet (x, y, z); w < 0 flips. flat = 1 lays the quad on the ground, centred, turned by rot.
+  add(frame, x, y, z, w, h, col = 0xffffff, a = 0, rot = 0, flat = 0) {
+    const f = this.frames[frame]; if (!f || this.n >= this.cap) return;
+    const i = this.n++, S = this.as;
+    this.aPos.array.set([x, y, z], i * 3); this.aSR.array.set([w, h, rot, flat], i * 4);
+    this.aUV.array.set([f.x / S, 1 - (f.y + f.h) / S, f.w / S, f.h / S], i * 4);
+    this.aCol.array.set([((col >> 16) & 255) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255, a], i * 4);
+  }
+  spr(frame, x, y, z, scale = 1, col = 0xffffff, a = 0, flip = 1, sy = 1) { const f = this.frames[frame]; if (f) this.add(frame, x, y, z, f.w / PPU * scale * flip, f.h / PPU * scale * sy, col, a); }
+  end() { this.geo.instanceCount = this.n; this.aPos.needsUpdate = this.aSR.needsUpdate = this.aUV.needsUpdate = this.aCol.needsUpdate = true; }
+}
+
+// The ground: tile types come from a data texture, everything else is painted per art-pixel in the shader.
+const GROUND_FS = `
+precision highp float;
+uniform sampler2D uMap; uniform vec2 uSize; uniform vec3 uG1, uG2, uPath, uTall, uWater, uFloor, uFog, uAcc, uCenter; uniform float uTime, uBeat, uFlat, uLava; uniform vec2 uFogR;
+varying vec3 vW;
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float tileAt(vec2 t){ if (uFlat > 0.5) return 0.0; if (t.x < 0.0 || t.y < 0.0 || t.x >= uSize.x || t.y >= uSize.y) return 3.0; return floor(texture2D(uMap, (t + 0.5) / uSize).r * 255.0 + 0.5); }
+vec3 shade(float t, vec2 tile, vec2 px){
+  float h = h21(tile), s = h21(px);
+  if (t < 0.5 || t > 5.5) { vec3 c = mix(uG1, uG2, step(0.5, h)); c *= 0.94 + 0.12 * step(0.86, s); c *= 1.0 - 0.1 * step(s, 0.08); return c; }
+  if (t < 1.5) { vec3 c = uPath * (0.92 + 0.14 * h); c *= 1.0 - 0.16 * step(0.9, s); c *= 1.0 + 0.1 * step(s, 0.06); return c; }
+  if (t < 2.5) { vec3 c = uTall * (0.8 + 0.2 * h); c *= 0.9 + 0.25 * step(0.6, fract(px.x * 0.5 + h)); return c; }
+  if (t < 3.5 || t > 4.5) { vec3 c = uFloor * (0.75 + 0.3 * h); c *= 1.0 - 0.2 * step(0.85, s); return c; }
+  float wv = sin(px.x * 0.9 + uTime * 1.6 + px.y * 0.35) * 0.5 + 0.5;
+  vec3 c = uWater * (0.85 + 0.25 * step(0.82, wv) * step(0.5, h21(vec2(px.y, floor(uTime * 2.0)))));
+  if (uLava > 0.5) c = uWater * (0.8 + 0.6 * step(0.7, wv)) + vec3(0.3, 0.1, 0.0) * uBeat;
+  return c;
+}
+void main(){
+  vec2 w = vW.xz + 0.5, px = floor(w * 12.0), tile = floor(w), f = fract(w);
+  float t = tileAt(tile);
+  vec3 col = shade(t, tile, px);
+  // a dark lip where walkable ground meets wood or water, a light lip where road meets grass
+  float e = 1.0 / 12.0, tn = tileAt(tile + vec2(0.0, -1.0)), ts = tileAt(tile + vec2(0.0, 1.0)), tw = tileAt(tile + vec2(-1.0, 0.0)), te = tileAt(tile + vec2(1.0, 0.0));
+  float blocked = step(2.5, t) * step(t, 5.5), lip = 0.0;
+  if (f.y < e * 2.0 && (step(2.5, tn) * step(tn, 5.5)) != blocked) lip = 1.0;
+  if (f.y > 1.0 - e && (step(2.5, ts) * step(ts, 5.5)) != blocked) lip = 1.0;
+  if (f.x < e && (step(2.5, tw) * step(tw, 5.5)) != blocked) lip = 1.0;
+  if (f.x > 1.0 - e && (step(2.5, te) * step(te, 5.5)) != blocked) lip = 1.0;
+  col *= 1.0 - 0.38 * lip * (1.0 - blocked) - 0.2 * lip * blocked;
+  if (t > 0.5 && t < 1.5) { float g = 0.0; if (f.y < e && tn < 0.5) g = 1.0; if (f.y > 1.0 - e && ts < 0.5) g = 1.0; if (f.x < e && tw < 0.5) g = 1.0; if (f.x > 1.0 - e && te < 0.5) g = 1.0; col *= 1.0 - 0.14 * g; }
+  if (t > 3.5 && t < 4.5 && lip > 0.5) col = mix(col, vec3(1.0), 0.5);
+  float d = length(vW.xz - uCenter.xz);
+  col *= mix(1.12, 0.78, smoothstep(2.0, uFogR.x, d));
+  col = mix(col, uFog, smoothstep(uFogR.x, uFogR.y, d));
+  gl_FragColor = vec4(col, 1.0);
+}`;
+const FINAL = {
+  uniforms: { tDiffuse: { value: null }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uDrop: { value: 0 }, uVig: { value: 0.5 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec4 uFlash; uniform float uDrop, uVig; varying vec2 vUv;
+  void main(){
+    vec2 o = vUv - 0.5; float r = dot(o, o);
+    vec2 ca = o * r * (0.008 + 0.03 * uDrop);
+    vec3 c = vec3(texture2D(tDiffuse, vUv - ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + ca).b);
+    float mx = max(c.r, max(c.g, c.b)); if (mx > 0.8) c *= (0.8 + (mx - 0.8) / (1.0 + (mx - 0.8) * 3.0)) / mx;
+    c *= 1.0 - uVig * smoothstep(0.1, 0.62, r);
+    c = mix(c, c * vec3(1.18, 0.92, 1.28), uDrop * 0.45);
+    c = mix(c, uFlash.rgb, uFlash.a * (0.3 + 0.7 * smoothstep(0.0, 0.5, r)));
+    gl_FragColor = vec4(c, 1.0);
+  }`,
+};
+
+export class World {
+  constructor(canvas, atlas, opts) {
+    this.opts = opts; this.atlas = atlas; this.frames = atlas.frames; this.canvas = canvas;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
+    r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setPixelRatio(1);
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(36, 1, 1, 200);
+    const tex = this.tex = new THREE.CanvasTexture(atlas.canvas); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace; this.texV = atlas.version;
+    this.main = new Batch(2600, tex, false, atlas.frames, atlas.size); this.add = new Batch(2200, tex, true, atlas.frames, atlas.size);
+    const C = () => ({ value: new THREE.Color() });
+    this.gu = { uMap: { value: null }, uSize: { value: new THREE.Vector2(1, 1) }, uG1: C(), uG2: C(), uPath: C(), uTall: C(), uWater: C(), uFloor: C(), uFog: C(), uAcc: C(), uCenter: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBeat: { value: 0 }, uFlat: { value: 0 }, uLava: { value: 0 }, uFogR: { value: new THREE.Vector2(12, 20) } };
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: this.gu, vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: GROUND_FS }));
+    this.ground.frustumCulled = false;
+    this.scene.add(this.ground, this.main.mesh, this.add.mesh);
+    const gl = r.getContext();
+    this.direct = !(r.capabilities.isWebGL2 !== false && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')));
+    this.composer = new EffectComposer(r); this.composer.addPass(new RenderPass(this.scene, this.cam));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.82); this.composer.addPass(this.bloom);
+    this.final = new ShaderPass(FINAL); this.composer.addPass(this.final);
+    this.parts = []; this.rings = []; this.beams = []; this.nums = []; this.shots = []; this.pops = [];
+    this.shakeA = 0; this.flashA = 0; this.flashC = new THREE.Color(1, 1, 1); this.t = 0; this.center = new THREE.Vector3(); this.camPos = new THREE.Vector3(); this.mode = '';
+    this.v3 = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.B = BIOMES.meadow;
+    this.setBiome('meadow'); this.resize();
+  }
+  setBiome(id) {
+    const b = this.B = BIOMES[id] || BIOMES.meadow, u = this.gu; this.biomeId = id;
+    u.uG1.value.set(b.g1); u.uG2.value.set(b.g2); u.uPath.value.set(b.path); u.uTall.value.set(b.tall); u.uWater.value.set(b.water); u.uFloor.value.set(b.floor); u.uFog.value.set(b.fog); u.uAcc.value.set(b.acc); u.uLava.value = b.lava ? 1 : 0;
+    this.main.uniforms.uFog.value.set(b.fog); this.add.uniforms.uFog.value.set(b.fog); this.scene.background = new THREE.Color(b.fog);
+  }
+  setMap(map) {
+    if (this.mapTex) this.mapTex.dispose();
+    const d = new Uint8Array(map.w * map.h * 4); for (let i = 0; i < map.w * map.h; i++) { d[i * 4] = map.t[i]; d[i * 4 + 3] = 255; }
+    const t = this.mapTex = new THREE.DataTexture(d, map.w, map.h, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.flipY = false; t.needsUpdate = true;
+    this.gu.uMap.value = t; this.gu.uSize.value.set(map.w, map.h); this.map = map;
+  }
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight, k = Math.min(1, (this.opts.lowRes ? 300 : 460) / Math.min(w, h));
+    const iw = Math.max(2, Math.round(w * k)), ih = Math.max(2, Math.round(h * k));
+    this.renderer.setSize(iw, ih, false); this.composer.setSize(iw, ih); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.vw = w; this.vh = h;
+  }
+  fog(a, b) { this.gu.uFogR.value.set(a, b); this.main.uniforms.uFogR.value.set(a, b); this.add.uniforms.uFogR.value.set(a, b); }
+  // screen (css px) <-> world
+  project(x, y, z) { const v = this.v3.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.vw, y: (-v.y * 0.5 + 0.5) * this.vh }; }
+  unproject(sx, sy) { const v = new THREE.Vector2(sx / this.vw * 2 - 1, -(sy / this.vh) * 2 + 1); this.ray.setFromCamera(v, this.cam); const o = this.ray.ray.origin, d = this.ray.ray.direction, k = -o.y / d.y; return { x: o.x + d.x * k, z: o.z + d.z * k }; }
+
+  // ---------- effects ----------
+  burst(x, z, color, n, o = {}) { if (this.parts.length > 500) n = Math.ceil(n / 3); const sp = o.spd || 3; for (let k = 0; k < n; k++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random() * 0.7); this.parts.push({ x, y: o.y ?? 0.5, z, vx: Math.cos(a) * v, vy: (o.up || 0) + Math.random() * 3, vz: Math.sin(a) * v, life: 0.3 + Math.random() * 0.35, max: 0.65, color, size: (o.size || 0.12) * (0.7 + Math.random() * 0.6), drag: 2.5, grav: o.grav ?? 7 }); } }
+  ring(x, z, r, color, dur = 0.4) { this.rings.push({ x, z, r, color, t: 0, dur }); }
+  beam(x1, z1, x2, z2, color, w = 0.3, dur = 0.25, y = 0.6) { this.beams.push({ x1, z1, x2, z2, color, w, t: 0, dur, y }); }
+  bolt(x1, z1, x2, z2, color) { let px = x1, pz = z1; const n = 4; for (let i = 1; i <= n; i++) { const k = i / n, jx = i < n ? (Math.random() - 0.5) * 0.5 : 0, jz = i < n ? (Math.random() - 0.5) * 0.5 : 0, nx = x1 + (x2 - x1) * k + jx, nz = z1 + (z2 - z1) * k + jz; this.beam(px, pz, nx, nz, color, 0.14, 0.22, 0.7); px = nx; pz = nz; } }
+  num(x, z, v, color, big, y = 1.2) { if (this.nums.length < 40) this.nums.push({ x: x + (Math.random() - 0.5) * 0.4, z, v: Math.max(1, Math.round(v)), color, big, t: 0, y }); }
+  pop(frame, x, z, color, o = {}) { this.pops.push({ frame, x, z, color, t: 0, dur: o.dur || 0.5, y: o.y ?? 1.2, size: o.size || 0.6, rise: o.rise ?? 1 }); }
+  shot(x1, z1, x2, z2, color, dur, o = {}) { this.shots.push({ x1, z1, x2, z2, color, t: -(o.delay || 0), dur, big: o.big, arc: o.arc ?? 0.5 }); }
+  shake(a) { if (this.opts.shake) this.shakeA = Math.min(1.2, Math.max(this.shakeA, a)); }
+  flash(c, a) { this.flashC.set(c); this.flashA = Math.max(this.flashA, a); }
+  haptic(ms) { if (this.opts.haptics && typeof navigator !== 'undefined' && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* unsupported */ } } }
+  resetFx() { this.parts.length = this.rings.length = this.beams.length = this.nums.length = this.shots.length = this.pops.length = 0; this.shakeA = 0; this.flashA = 0; }
+
+  begin(dt, cx, cz, dist, tilt, beat, drop, snap) {
+    this.t += dt; if (this.texV !== this.atlas.version) { this.tex.needsUpdate = true; this.texV = this.atlas.version; }
+    const sh = this.shakeA; this.shakeA = Math.max(0, sh - dt * 2.4); this.flashA = Math.max(0, this.flashA - dt * 2.2);
+    this.center.set(cx, 0, cz); if (snap) this.camPos.copy(this.center); else this.camPos.lerp(this.center, 1 - Math.exp(-dt * 8));
+    const sx = (Math.random() - 0.5) * sh * 0.5, sz = (Math.random() - 0.5) * sh * 0.5;
+    this.cam.position.set(this.camPos.x + sx, dist * Math.sin(tilt), this.camPos.z + dist * Math.cos(tilt) + sz); this.cam.lookAt(this.camPos.x + sx, 0, this.camPos.z + sz); this.cam.updateMatrixWorld();
+    const u = this.gu; u.uCenter.value.copy(this.camPos); u.uTime.value = this.t; u.uBeat.value = beat;
+    this.main.uniforms.uCenter.value.copy(this.camPos); this.add.uniforms.uCenter.value.copy(this.camPos);
+    this.final.uniforms.uFlash.value.set(this.flashC.r, this.flashC.g, this.flashC.b, this.flashA);
+    this.final.uniforms.uDrop.value += ((drop ? 1 : 0) - this.final.uniforms.uDrop.value) * Math.min(1, dt * 6);
+    if (dt > 0) { this.slow = (this.slow || 0) * 0.98 + (dt > 0.034 ? 0.02 : 0); if (this.slow > 0.7 && this.t > 8) this.autoLow = true; }
+    this.bloom.enabled = !!this.opts.bloom && !this.autoLow; this.bloom.strength = 0.5 + beat * 0.1 + (drop ? 0.25 : 0);
+    this.main.begin(); this.add.begin();
+  }
+  drawFx(dt) {
+    const A = this.add, M = this.main;
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i]; p.life -= dt; if (p.life <= 0) { this.parts[i] = this.parts[this.parts.length - 1]; this.parts.pop(); continue; }
+      const f = Math.exp(-(p.drag || 0) * dt); p.vx *= f; p.vz *= f; p.vy -= (p.grav || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 0.05) { p.y = 0.05; p.vy *= -0.4; }
+      const s = p.size * Math.min(1, p.life / p.max * 2); A.add('px', p.x, p.y, p.z, s, s, p.color, 1.1);
+    }
+    for (let i = this.rings.length - 1; i >= 0; i--) { const r = this.rings[i]; r.t += dt; if (r.t >= r.dur) { this.rings.splice(i, 1); continue; } const q = r.t / r.dur, rad = r.r * (0.3 + 0.7 * Math.sqrt(q)) * 2; A.add('ring', r.x, 0.12, r.z, rad, rad, r.color, 1.5 * (1 - q), 0, 1); }
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const b = this.beams[i]; b.t += dt; if (b.t >= b.dur) { this.beams.splice(i, 1); continue; }
+      const dx = b.x2 - b.x1, dz = b.z2 - b.z1, len = Math.hypot(dx, dz), a = Math.atan2(dz, dx), q = 1 - b.t / b.dur, bw = b.w * 2 * q;
+      A.add('px', (b.x1 + b.x2) / 2, b.y, (b.z1 + b.z2) / 2, len, bw, b.color, 1.2, a, 1); A.add('px', (b.x1 + b.x2) / 2, b.y + 0.01, (b.z1 + b.z2) / 2, len, bw * 0.3, 0xffffff, 0.9, a, 1);
+    }
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      const s = this.shots[i]; s.t += dt; if (s.t < 0) continue; if (s.t >= s.dur) { this.shots.splice(i, 1); this.burst(s.x2, s.z2, s.color, s.big ? 10 : 4, { spd: 2 }); continue; }
+      const k = s.t / s.dur, x = s.x1 + (s.x2 - s.x1) * k, z = s.z1 + (s.z2 - s.z1) * k, y = 0.6 + Math.sin(k * Math.PI) * s.arc, sz = s.big ? 0.5 : 0.28;
+      A.add('glow', x, y - sz, z, sz * 2.6, sz * 2.6, s.color, 1.1); A.add('orb', x, y - sz * 0.4, z, sz * 0.8, sz * 0.8, 0xffffff, 1.3);
+      if (Math.random() < 0.6) this.parts.push({ x, y, z, vx: 0, vy: 0.3, vz: 0, life: 0.22, max: 0.22, color: s.color, size: s.big ? 0.2 : 0.12 });
+    }
+    for (let i = this.pops.length - 1; i >= 0; i--) { const p = this.pops[i]; p.t += dt; if (p.t >= p.dur) { this.pops.splice(i, 1); continue; } const q = p.t / p.dur, sc = p.size * (q < 0.15 ? 0.5 + q / 0.3 : 1) * (q > 0.8 ? (1 - q) * 5 : 1); A.add(p.frame, p.x, p.y + q * p.rise, p.z, sc, sc, p.color, 1.5); }
+    for (let i = this.nums.length - 1; i >= 0; i--) {
+      const n = this.nums[i]; n.t += dt; if (n.t > 0.6) { this.nums.splice(i, 1); continue; }
+      const s = String(n.v), sc = (n.big ? 0.5 : 0.32) * (n.t < 0.08 ? 1.5 : n.t > 0.45 ? (0.6 - n.t) / 0.15 : 1), w = sc * 0.72, y = n.y + n.t * 1.6;
+      for (let k = 0; k < s.length; k++) M.add('d' + s[k], n.x + (k - (s.length - 1) / 2) * w * 0.82, y, n.z + 0.3, w, sc, n.color);
+    }
+  }
+  finish() { this.main.end(); this.add.end(); if (this.direct) this.renderer.render(this.scene, this.cam); else this.composer.render(); }
+  motes(cx, cz, spanX, spanZ, n) { const A = this.add, b = this.B; for (let k = 0; k < n; k++) { const hx = hash(k, 1), hz = hash(k, 2), ph = (this.t * (0.08 + hx * 0.12) + hz) % 1; A.add('soft', cx + (hx - 0.5) * spanX + Math.sin(this.t * 0.7 + k) * 0.6, ph * 3.5, cz + (hz - 0.5) * spanZ, 0.13, 0.13, b.mote, Math.sin(ph * Math.PI) * 0.7); } }
+  camDist(halfW, halfH) { const t = Math.tan(this.cam.fov * Math.PI / 360); return Math.max(halfW / (t * this.cam.aspect), halfH / t); }
+  // a creature sprite, standing: shared by every view
+  mon(frame, x, y, z, size, o = {}) {
+    const f = this.frames[frame]; if (!f) return 0;
+    const sc = size * 12 / 16, fly = f.fly ? 0.18 + 0.07 * Math.sin(this.t * 3 + x * 2) : 0, bob = o.bob ?? 0, sy = o.sy ?? 1, h = f.h / PPU * sc;
+    this.main.add('shadow', x, 0.02, z + 0.04, f.w / PPU * sc * 0.8 * (1 - fly), f.w / PPU * sc * 0.34, 0xffffff, 0, 0, 1);
+    this.main.spr(frame, x, y + fly + bob, z, sc, o.col ?? 0xffffff, o.flash ?? 0, o.flip ?? 1, sy);
+    return h * sy + fly + bob + y;
+  }
+
+  // ---------- the overworld ----------
+  // s: { map, px, py, moving, face, look, follower: { frame, x, y, hop }, ents: [{ kind, x, y, done, frame, ... }], beat, target: {x, y} | null }
+  drawOverworld(s, dt) {
+    const snap = this.mode !== 'world'; this.mode = 'world'; this.gu.uFlat.value = 0; this.final.uniforms.uVig.value = 0.55;
+    const dist = this.camDist(4.6, 6.4); this.fog(8.5, 14);
+    this.begin(dt, s.px, s.py - 0.6, dist, 0.92, s.beat, false, snap);
+    const M = this.main, A = this.add, map = s.map, b = this.B, t = this.t, cx = this.camPos.x, cz = this.camPos.z;
+    const x0 = Math.floor(cx - 9), x1 = Math.ceil(cx + 9), y0 = Math.floor(cz - 13), y1 = Math.ceil(cz + 8);
+    const tallC = new THREE.Color(b.tall).multiplyScalar(1.35).getHex(), at = (x, y) => (x < 0 || y < 0 || x >= map.w || y >= map.h ? T.TREE : map.t[y * map.w + x]);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const tt = at(x, y), h = hash(x, y, 3);
+      if (tt === T.TREE) {
+        // trees standing just south of open ground are kept low, so they never hide who walks there
+        const big = hash(x, y, 5), front = at(x, y - 1) < T.TREE || at(x, y - 1) === T.FLOWER, front2 = !front && (at(x, y - 2) < T.TREE || at(x, y - 2) === T.FLOWER);
+        if (front && h < 0.35) { M.spr(b.rock, x + (h - 0.2) * 0.6, 0, y + 0.1, 0.7 + big * 0.2, 0xffffff, 0, big > 0.5 ? 1 : -1); continue; }
+        const sc = (front ? 0.46 : front2 ? 0.6 : 0.72) + big * 0.2, name = b.tree === 'tree' && h > 0.55 ? 'tree2' : b.tree;
+        M.spr(name, x + (h - 0.5) * 0.5, 0, y + (big - 0.5) * 0.4, sc, 0xffffff, 0, h > 0.5 ? 1 : -1);
+      }
+      else if (tt === T.ROCK) M.spr(b.rock, x, 0, y + 0.2, 0.8 + h * 0.25, 0xffffff, 0, h > 0.5 ? 1 : -1);
+      else if (tt === T.TALL) { const sw = 1 + 0.06 * Math.sin(t * 2.2 + x * 1.7 + y), near = Math.abs(x - s.px) < 0.8 && Math.abs(y - s.py) < 0.8 ? 0.85 + 0.15 * Math.sin(t * 18) : 1; M.spr(h > 0.5 ? 'tuft' : 'tuft2', x - 0.22, 0, y - 0.15, 0.8, tallC, 0, 1, sw * near); M.spr(h > 0.5 ? 'tuft2' : 'tuft', x + 0.24, 0, y + 0.3, 0.8, tallC, 0, -1, sw); }
+      else if (tt === T.FLOWER) M.spr('flower' + Math.floor(h * 3), x + (h - 0.5) * 0.4, 0, y + 0.1, 1);
+    }
+    // where you tapped
+    if (s.target) { A.add('ringthin', s.target.x, 0.06, s.target.y, 0.7 + 0.1 * s.beat, 0.7 + 0.1 * s.beat, 0xffffff, 0.8, t * 2, 1); }
+    for (const e of s.ents) {
+      const ex = e.dx ?? e.x, ey = e.dy ?? e.y; if (Math.abs(ex - cx) > 11 || ey < cz - 15 || ey > cz + 10) continue;
+      if (e.kind === 'pack') {
+        if (e.done) continue;
+        const hop = Math.abs(Math.sin(t * 5 + e.id * 1.7)) * 0.14 * (e.still ? 0.3 : 1);
+        this.mon(e.frame, ex, 0, ey, e.alpha ? 1.25 : 1, { bob: hop, flip: e.flip || 1 });
+        if (e.frame2) this.mon(e.frame2, ex - 0.55 * (e.flip || 1), 0, ey - 0.35, 0.8, { bob: Math.abs(Math.sin(t * 5 + e.id)) * 0.12, flip: e.flip || 1 });
+        A.add('glow', ex, 0.05, ey, 2.2, 2.2, e.alpha ? 0xffd24d : ELEM[e.elem].c, (e.alpha ? 0.4 : 0.22) + 0.1 * s.beat, 0, 1);
+        if (e.near) M.spr('g_bang', ex, 1.5 + 0.1 * Math.sin(t * 8), ey, 0.9, 0xffe14d);
+      } else if (e.kind === 'rival') {
+        M.add('shadow', ex, 0.02, ey + 0.04, 0.8, 0.34, 0xffffff, 0, 0, 1); M.spr(`npc${e.look % 4}_${1 + (e.look % 6)}`, ex, e.done ? 0 : 0.03 * Math.sin(t * 3 + e.id), ey, 1, 0xffffff, e.done ? -0.7 : 0, 1);
+        if (!e.done) { M.spr('g_bang', ex, 1.55 + (e.alert ? 0.2 * Math.abs(Math.sin(t * 12)) : 0.06 * Math.sin(t * 4)), ey, e.alert ? 1.2 : 0.8, 0xff5c7a); A.add('glow', ex, 0.05, ey, 2, 2, 0xff5c7a, 0.2 + 0.1 * s.beat, 0, 1); }
+      } else if (e.kind === 'chest') { M.spr(e.done ? 'chest_open' : 'chest', ex, 0, ey, 1); if (!e.done) { A.add('glow', ex, -0.2, ey, 2.2, 2.2, 0xffcd75, 0.4 + 0.2 * Math.sin(t * 5)); A.add('ringthin', ex, 0.06, ey, 1.5, 1.5, 0xffcd75, 0.6, t, 1); } }
+      else if (e.kind === 'camp') { M.spr('tent', ex, 0, ey - 0.3, 1.0); M.spr('fire', ex + 1.2, 0, ey + 0.5, 1 + 0.08 * Math.sin(t * 14), 0xffffff, 0, 1, 1 + 0.12 * Math.sin(t * 17)); A.add('glow', ex + 1.2, -0.3, ey + 0.5, 3 + 0.3 * Math.sin(t * 11), 3 + 0.3 * Math.sin(t * 11), 0xff9a4d, 0.55); if (Math.random() < 0.2) this.parts.push({ x: ex + 1.2, y: 0.6, z: ey + 0.5, vx: (Math.random() - 0.5) * 0.4, vy: 1.4, vz: 0, life: 0.6, max: 0.6, color: 0xffb04d, size: 0.1, grav: 0 }); }
+      else if (e.kind === 'shrine') { M.spr('shrine', ex, 0, ey, 1.1, 0xffffff, e.done ? -0.6 : 0); if (!e.done) { A.add('glow', ex, 0.2, ey, 2.6, 3.4, 0x9af4ff, 0.4 + 0.2 * s.beat); A.add('ringthin', ex, 0.06, ey, 1.8 + 0.2 * s.beat, 1.8 + 0.2 * s.beat, 0x9af4ff, 0.7, -t, 1); } }
+      else if (e.kind === 'warden') {
+        M.spr('gate', ex, 0, ey - 0.6, 1.25);
+        if (e.done) { for (let k = 0; k < 3; k++) A.add('ring', ex, 0.5 + k * 0.5, ey - 0.55, 1.5 - k * 0.3, 1.5 - k * 0.3, b.acc, 0.9, t * (2 + k), 0); A.add('glow', ex, 0, ey - 0.5, 3.4, 4.4, b.acc, 0.7 + 0.2 * s.beat); }
+        else { M.add('shadow', ex, 0.02, ey + 0.44, 0.9, 0.36, 0xffffff, 0, 0, 1); M.spr('npc2_6', ex, 0, ey + 0.4, 1.15); A.add('glow', ex, 0, ey + 0.4, 2.6, 2.6, 0xffd24d, 0.3 + 0.15 * s.beat, 0, 1); if (e.frame) this.mon(e.frame, ex + 1.1, 0, ey + 0.5, 1.2, { bob: Math.abs(Math.sin(t * 3)) * 0.06 }); }
+      }
+    }
+    // your partner trots behind you
+    const f = s.follower; if (f && f.frame) this.mon(f.frame, f.x, 0, f.y, 0.9, { bob: f.moving ? Math.abs(Math.sin(t * 12)) * 0.12 : 0, flip: f.flip });
+    M.add('shadow', s.px, 0.02, s.py + 0.04, 0.8, 0.34, 0xffffff, 0, 0, 1);
+    M.spr(`npc0_${s.look || 0}`, s.px, s.moving ? Math.abs(Math.sin(t * 13)) * 0.1 : 0, s.py, 1, 0xffffff, 0, s.face || 1, 1 + 0.03 * Math.sin(t * (s.moving ? 13 : 3)));
+    A.add('glow', s.px, 0.05, s.py, 2.6, 2.6, b.acc, 0.12 + 0.08 * s.beat, 0, 1);
+    this.motes(cx, cz, 18, 20, 30);
+    this.drawFx(dt); this.finish();
+  }
+
+  // ---------- the battle board ----------
+  // v: { units: [{ frame, x, z, team, hp, shield, mana, star, size, flip, flash, lunge, cast, stun, burn, chill, boss, ghost, dead, elem }], bench: [{ frame, x, z, star, size }],
+  //      hover: [c, r] | null, cells: 'mine' | null, drag: { frame, x, z, size } | null, beat, drop, cap: [n, max] }
+  boardCam() { return { dist: this.camDist(3.5, 7.4), tilt: 1.02, cz: 1.05 }; }
+  drawBattle(v, dt) {
+    const snap = this.mode !== 'battle'; this.mode = 'battle'; this.gu.uFlat.value = 1; this.final.uniforms.uVig.value = 0.7;
+    const c = this.boardCam(); this.fog(9, 15);
+    this.begin(dt, 0, c.cz, c.dist, c.tilt, v.beat, v.drop, snap);
+    const M = this.main, A = this.add, b = this.B, t = this.t, hexS = HEX_W * 0.95 / 0.8;
+    // the board
+    for (let r = 0; r < ROWS; r++) for (let cc = 0; cc < COLS; cc++) {
+      const x = cellX(cc, r), z = cellZ(r), mine = r >= HALF, hov = v.hover && v.hover[0] === cc && v.hover[1] === r;
+      const base = mine ? 0x24384a : 0x4a2a36, alt = (cc + r) % 2 ? 0.92 : 1.06, col = new THREE.Color(base).multiplyScalar(alt * (hov ? 1.9 : 1) * (v.cells === 'mine' && mine ? 1.35 : 1)).getHex();
+      M.add('hexfill', x, 0.03, z, hexS, hexS, col, 0, 0, 1);
+      A.add('hexline', x, 0.05, z, hexS, hexS, mine ? 0x5aa2ff : 0xff6b8a, (hov ? 1.2 : 0.16) + 0.07 * v.beat + (v.cells === 'mine' && mine ? 0.3 : 0), 0, 1);
+    }
+    // scenery ring so the board sits somewhere
+    for (let k = 0; k < 30; k++) { const a = k / 30 * TAU, rr = 6.2 + hash(k, 9) * 2.5, x = Math.cos(a) * rr * 0.8, z = Math.sin(a) * rr * 1.15 - 0.3; if (z > 2.5 && Math.abs(x) < 4.6) continue; const h = hash(k, 4); M.spr(h > 0.8 ? b.rock : b.tree === 'tree' && h > 0.4 ? 'tree2' : b.tree, x, 0, z, 0.7 + h * 0.3, 0xffffff, 0, h > 0.5 ? 1 : -1); }
+    // bench strip
+    if (v.bench) { for (let i = 0; i < v.benchN; i++) { const q = v.benchPos(i); M.add('disc', q.x, 0.03, q.z, 0.74, 0.5, i < v.bench.length ? 0x2a3650 : 0x1c2433, 0, 0, 1); } for (const u of v.bench) if (!u.hidden) this.mon(u.frame, u.x, 0, u.z, u.size * 1.0, { bob: 0 }); }
+    for (const u of v.units) this.unit(u, v);
+    if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35); }
+    if (v.drop) { A.add('ring', 0, 0.08, 1.5, 9 + v.beat, 9 + v.beat, 0xff5ccd, 0.5, t, 1); }
+    this.motes(0, 0, 14, 12, 22);
+    this.drawFx(dt); this.finish();
+  }
+  unit(u, v) {
+    const M = this.main, A = this.add, t = this.t; if (u.dead) return;
+    const f = this.frames[u.frame]; if (!f) return;
+    const size = u.size * 1.25, lx = u.lunge ? u.lunge * 0.09 * u.flip : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
+    let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0;
+    if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
+    A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
+    const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { col, flash: u.flash ? 0.7 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
+    if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.7);
+    if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, top + 0.05, u.z + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
+    if (u.burn && Math.random() < 0.15) this.parts.push({ x: u.x + (Math.random() - 0.5) * 0.4, y: 0.6, z: u.z, vx: 0, vy: 1.6, vz: 0, life: 0.3, max: 0.3, color: 0xff7a3d, size: 0.14, grav: 0 });
+    if (u.hp == null) { if (u.star > 1) for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.24, top + 0.08, u.z + 0.01, 0.42, u.star === 3 ? 0xffd24d : 0xc8d8ea); return; }
+    // bars: health (with shield), mana, star pips
+    const bw = 0.82 * Math.min(1.4, size), by = top + 0.12, hp = Math.max(0, Math.min(1, u.hp)), shd = Math.min(1 - hp + 0.3, u.shield || 0);
+    M.add('px', u.x, by - 0.02, u.z + 0.01, bw + 0.06, 0.2, 0x0d0b1a);
+    if (hp > 0) M.add('px', u.x - bw / 2 + bw * hp / 2, by, u.z + 0.012, bw * hp, 0.1, u.team === 0 ? 0x6fe07a : 0xff5c7a);
+    if (shd > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, hp) - (hp + shd > 1 ? bw * (hp + shd - 1) : 0) + bw * shd / 2, by, u.z + 0.013, bw * shd, 0.1, 0xf4f4f4);
+    if (u.mana > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, u.mana) / 2, by + 0.11, u.z + 0.012, bw * Math.min(1, u.mana), 0.045, u.mana >= 1 ? 0xffffff : 0x5aa2ff);
+    for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.22, by + 0.18, u.z + 0.01, 0.36, u.star === 3 ? 0xffd24d : u.star === 2 ? 0xc8d8ea : 0xb08a5a);
+  }
+
+  // ---------- title backdrop: a parade through the first wood ----------
+  drawTitle(dt, frames) {
+    const snap = this.mode !== 'title'; this.mode = 'title'; this.gu.uFlat.value = 1; this.final.uniforms.uVig.value = 0.75;
+    const t = this.t, beat = Math.pow(1 - (t * 2) % 1, 3); this.fog(7, 13);
+    this.begin(dt, t * 0.9, 0.2, this.camDist(4.2, 5.4), 0.8, beat, false, snap);
+    const cx = this.camPos.x, M = this.main, b = this.B;
+    for (let i = -14; i <= 14; i++) { const x0 = Math.round(cx) + i; for (const row of [-2.6, -3.5, -4.5, -5.6, 2.9, 3.9]) { const h = hash(x0, row * 10, 2); if (h > (row < 0 ? 0.8 : 0.5)) continue; M.spr(h > 0.3 ? 'tree2' : b.tree, x0 + h, 0, row + h * 0.5, (row > 0 ? 0.55 : 0.75) + h * 0.4, 0xffffff, 0, h > 0.3 ? 1 : -1); } const h2 = hash(x0, 77); if (h2 > 0.6) M.spr('flower' + Math.floor(h2 * 30 % 3), x0, 0, (h2 - 0.8) * 9); if (h2 < 0.12) M.spr('tuft', x0, 0, 1.6 - h2 * 20, 0.8, 0x3f9a4a); }
+    M.add('shadow', cx + 2.4, 0.02, 0.04, 0.8, 0.34, 0xffffff, 0, 0, 1); M.spr('npc0_0', cx + 2.4, Math.abs(Math.sin(t * 9)) * 0.1, 0, 1.1);
+    frames.forEach((f, i) => this.mon(f, cx + 1.1 - i * 1.25, 0, (i % 2 ? 0.5 : -0.45), 1.05, { bob: Math.abs(Math.sin(t * 9 + i * 1.3)) * 0.14 }));
+    this.add.add('glow', cx + 2.4, 0.05, 0, 3, 3, b.acc, 0.2 + 0.1 * beat, 0, 1);
+    this.motes(cx, 0, 16, 10, 26); this.drawFx(dt); this.finish();
+  }
+}
