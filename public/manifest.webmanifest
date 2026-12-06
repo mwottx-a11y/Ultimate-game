@@ -1,1 +1,19 @@
-{ "name": "Wild Chorus", "short_name": "Wild Chorus", "start_url": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#0d0b1a", "theme_color": "#0d0b1a", "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }] }
+{
+  "name": "Wild Chorus",
+  "short_name": "Wild Chorus",
+  "description": "A monster-taming roguelike auto-battler with a band that plays your team.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0d0b1a",
+  "theme_color": "#0d0b1a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

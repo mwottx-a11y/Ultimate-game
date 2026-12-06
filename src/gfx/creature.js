@@ -200,7 +200,7 @@ const PLAN = {
 
 // -> { w, h, data, fly } for one form of a species. o: { aspect: elem, shiny }
 export function drawCreature(sp, star, o = {}) {
-  const N = SIZE[star], g = new Px(N + 2, N + 2, 6), r = rng((sp.seed ^ 0x51ed) >>> 0), L = sp.look || {};
+  const N = SIZE[star], g = new Px(N + 2, N + 2, o.k || 6), r = rng((sp.seed ^ 0x51ed) >>> 0), L = sp.look || {};
   const info = (PLAN[sp.plan] || PLAN.blob)(g, N, L, star, r) || {};
   if (L.pattern && L.pattern !== 'belly') pattern(g, (N - 1) / 2, N, L.pattern, r);
   let col = sp.col.slice();
