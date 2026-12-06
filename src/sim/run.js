@@ -13,8 +13,11 @@ export const TUNE = {
   // foes come in numbers close to your own: the fight is decided by who they are, what they hold and where they stand
   packN: [[1, 4], [4, 6], [6, 7], [7, 8], [8, 8]],
   rivalN: [3, 4, 6, 7, 7], wardenN: [3, 5, 6, 7, 8],
-  // the chance of each rarity (Common .. Mythic), by land: in the wild, at the camp, and for your first partner
+  // the chance of each rarity (Common .. Mythic), by land: in the wild, among tamers, and for your first partner
   odds: [[70, 25, 5, 0, 0], [45, 35, 17, 3, 0], [28, 32, 28, 10, 2], [18, 25, 32, 19, 6], [10, 18, 32, 28, 12], [5, 12, 28, 32, 23]],
+  // and at the camp, by tamer level: what is for sale follows the tamer, not the land. A higher level fields more creatures
+  // and is shown rarer ones; a tamer who holds back keeps seeing common ones, which is how a common creature gets its nine.
+  campOdds: [[75, 25, 0, 0, 0], [75, 25, 0, 0, 0], [75, 25, 0, 0, 0], [72, 25, 3, 0, 0], [64, 28, 8, 0, 0], [54, 30, 14, 2, 0], [40, 32, 21, 6, 1], [22, 28, 31, 15, 4], [10, 18, 32, 28, 12]],
   monPrice: [0, 3, 5, 8, 12, 18], itemPrice: [4, 7, 12, 20, 36, 60], reroll: 2, xpPrice: 5, xpBuy: 3, healPrice: 6,
   startRank: 2, rankNeed: [0, 0, 4, 10, 22, 36, 52, 70], maxRank: 8, maxTeam: 8,   // tamer level = creatures fielded, as in any auto-battler
   // Stars are earned three of a kind at a time and never found, so foes carry far fewer of them than they once did
@@ -64,7 +67,8 @@ const R = run => rng(mix32(run.seed, ++run.n));          // a fresh stream for e
 const mapCache = new Map();
 export function mapOf(run) { const s = run.z.seed; if (!mapCache.has(s)) { if (mapCache.size > 3) mapCache.clear(); mapCache.set(s, buildMap(s)); } return mapCache.get(s); }
 export const biomeOf = run => BIOMES[run.z.biome];
-export const oddsOf = run => zi(TUNE.odds, run.zi);          // this land's rarity odds, in percent
+export const oddsOf = run => zi(TUNE.odds, run.zi);          // this land's rarity odds, in percent: the grass and the tamers
+export const campOdds = (run, rank = run.rank) => zi(TUNE.campOdds, rank);   // the camp's, which go by the tamer's level
 export const depthOf = run => run.zi;
 
 function speciesPool(run, r, odds, biome) {
@@ -360,7 +364,7 @@ export function autoForge(run) {
 
 // ---------- camp ----------
 export function rollShop(run) {
-  const r = R(run), odds = oddsOf(run), base = lootLevel(run.zi);
+  const r = R(run), odds = campOdds(run), base = lootLevel(run.zi);
   const mons = []; for (let k = 0; k < 4; k++) mons.push(makeMon(r, speciesPool(run, r, odds, null), { aspectP: 0.05 }));
   const items = [], was = run.z.shop || {}; if (!GEAR.forge) for (let k = 0; k < 3; k++) items.push(makeItem(r, { ilvl: base + 1, depth: run.zi, luck: lootLuck(run) + 0.6, min: k === 0 ? 1 : 0 })); else if (!was.sold) items.push(makePart(r.pick(COMMON_PARTS)));      // the forge: one component a land, whatever is rerolled
   run.z.shop = { mons, items, healed: !!was.healed, sold: !!was.sold };

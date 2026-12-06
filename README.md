@@ -119,8 +119,8 @@ game deals random loot again; a test keeps that path working.
 - Every species is **Common, Uncommon, Rare, Epic or Mythic**. A rarer creature has a stronger body
   (×1, 1.16, 1.36, 1.62, 1.95) and a more steeply stronger ability (×1, 1.2, 1.45, 1.8, 2.3), and an
   anomaly's ability is drawn from a pool its rarity unlocks.
-- **Each land leans rarer than the last.** One table decides what you meet in the grass, what the camp sells
-  and what your first partner can be; the arrival banner, the camp and the gate all show it.
+- **Each land leans rarer than the last.** This table decides what you meet in the grass, who the tamers
+  field and what your first partner can be; the arrival banner and the gate show it.
 
   | land | Common | Uncommon | Rare | Epic | Mythic |
   |---|---|---|---|---|---|
@@ -132,6 +132,23 @@ game deals random loot again; a test keeps that path working.
   | beyond | 5% | 12% | 28% | 32% | 23% |
 
   Rivals and Wardens draw from one land ahead.
+- **What the camp sells goes by your level, not the land.** Level is how many creatures you field, and it is
+  also how rare the camp's stock is. Training buys a bigger team and rarer stock; holding back keeps the stock
+  common, which is how a Common creature finds its nine copies. The camp shows the odds for your level.
+
+  | level | Common | Uncommon | Rare | Epic | Mythic |
+  |---|---|---|---|---|---|
+  | 2 | 75% | 25% | | | |
+  | 3 | 72% | 25% | 3% | | |
+  | 4 | 64% | 28% | 8% | | |
+  | 5 | 54% | 30% | 14% | 2% | |
+  | 6 | 40% | 32% | 21% | 6% | 1% |
+  | 7 | 22% | 28% | 31% | 15% | 4% |
+  | 8 | 10% | 18% | 32% | 28% | 12% |
+
+  Fights give experience too (2 for a pack, 3 for a rival, 5 for a Warden), so nobody stays at level 2: a
+  tamer who buys no levels is about level 4 after the first land and between 6 and 7 after the last, against
+  5 and 8 for one who trains whenever there is gold for it.
 - **Your first partner is random**: drawn by the expedition's seed at the first land's odds from every
   species of that rarity (44 possible partners), so each expedition starts from a different corner of the
   roster. The *Good Omen* upgrade draws it one or two lands further on.
@@ -205,7 +222,7 @@ make the three decisions before a fight. Treat these as a yardstick, not as huma
 | policy | what it does before each fight | expeditions won | lands cleared |
 |---|---|---|---|
 | careless | anyone, standing anywhere, components handed out (and so forged) at random | 0% of 200 | 1.3 |
-| autopilot | the AUTO button, and each creature forging the item of its own trade | 13% of 400 | 2.2 |
+| autopilot | the AUTO button, and each creature forging the item of its own trade | 16% of 400 | 2.2 |
 | careful | starts from that, keeps any change that wins more rehearsals | 43% of 80 | 3.5 |
 
 The autopilot here forges; the game's AUTO button does not (it places the team and hands out what already
@@ -231,6 +248,15 @@ three-star is now something a tamer has to commit an expedition's gold to, and a
 loses by it. The bots choose which species to chase by head-count alone, so this is a floor on what chasing
 is worth, not a measurement of a player who picks a good creature and a good moment. The cost falls on two-
 stars as well: the plain bot ends a won expedition with about five where it used to have seven.
+
+The camp's stock then moved from the land's odds to the tamer's level, so that holding back is a way to keep
+being shown Common creatures. A slow-rolling bot (`COLLECT=4`: rolls only for Common and Uncommon creatures and
+buys no level until it has two three-stars) raises 1.6 three-stars by the last land where the land's odds gave
+it 1.5, and wins 8% against the plain bot's 15%. The rule does little for it, for two reasons. Fights alone
+lift a tamer to level 6 or 7, so holding back is worth one level or two, not five. And the price of nine copies
+is set by the size of the bestiary far more than by the odds: at level 4 a roll shows a given Common creature
+about one time in six, so the eight copies still to find cost about fifty rolls, which is most of the gold an
+expedition pays.
 
 `tools/levers.mjs` isolates each decision. It takes 120 fights from bot expeditions, scales each enemy until
 AUTO wins half of them, then changes one decision and leaves the other two on AUTO:

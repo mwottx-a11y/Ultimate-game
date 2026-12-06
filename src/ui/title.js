@@ -141,7 +141,7 @@ export function optionsSheet(scene, onChange, extra) {
 export function howTo(scene, done) {
   const s = sheet(scene, 'HOW TO PLAY', { w: WIDE, h: 318, onClose: done }), L = [
     ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Packs roam the grass, rivals guard the road, a Warden bars the gate. Each land holds rarer creatures than the last: Common, Uncommon, Rare, Epic, Mythic.'],
-    ['star', 0xffcd75, 'CHOOSE WHO FIGHTS', 'Your level is how many you may field, up to eight. Two or more that share a trait wake it, and every element beats two others. Your first partner is chosen for you.'],
+    ['star', 0xffcd75, 'CHOOSE WHO FIGHTS', 'Your level is how many you may field, up to eight, and how rare the creatures the camp sells are. Two or more that share a trait wake it, and every element beats two others.'],
     ['sword', 0xff5c7a, 'PLACE THEM WELL', 'Foes strike whoever is nearest: tanks in front, shooters behind. Then read THEIR PLAN. Leapers, piercing lines and blasts all depend on where you stand.'],
     ['i_fang', 0xffffff, 'ARM THEM RIGHT', 'Components are few: fangs and claws for attackers, orbs and bells for casters, shells and hides for the front. Any two forge a finished item, always the same one, for good. RECIPES lists them all.'],
     ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them, always at one star. Creatures have no levels: three of a kind merge into one with another star, the same creature, bigger and far stronger.'],

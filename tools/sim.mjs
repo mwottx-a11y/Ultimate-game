@@ -2,6 +2,7 @@
 //   node tools/sim.mjs [runs] [ascension] [policy: auto | careless | careful] [hearts] [first seed]
 // COLLECT=1 makes the bot go after stars: it befriends and buys another of what it already owns before anything new.
 // COLLECT=2 also has it roll the camp's stock for the two species it holds most of, ahead of buying levels.
+// COLLECT=4 is the slow roll: as 2, but only for Common and Uncommon creatures, and it buys no level while one is short of three stars.
 // COLLECT=3 is the patient collector: levels first, an owned species only with gold to spare, and spare gold buys new stock.
 // Giving it more hearts than the game does (say 99) shows the whole difficulty curve, since no run ends early.
 import { playRun } from './bot.mjs';

@@ -5,7 +5,7 @@ import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relic
 import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle, relicPick } from './common.js';
 import { optionsSheet } from './title.js';
 import { befriendSheet } from './battle.js';
-import { mapOf, wardenOf, wardenStar, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf, oddsOf, prizeOf, foeMul, itemPrice } from '../sim/run.js';
+import { mapOf, wardenOf, wardenStar, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf, oddsOf, campOdds, prizeOf, foeMul, itemPrice } from '../sim/run.js';
 import { teamTraits } from '../sim/battle.js';
 import { T, walkable, findPath, BIOMES } from '../sim/zone.js';
 import { getSpecies } from '../data/species.js';
@@ -242,9 +242,9 @@ export class WorldScene extends Phaser.Scene {
     cell(3, 'Mend a heart', `${run.hearts}/${run.maxHearts}`, TUNE.healPrice, 'heart', 0xff5c7a, () => shop.heal(run), run.hearts >= run.maxHearts);
     const maxed = run.rank >= TUNE.maxRank;
     cell(4, `Train (+${TUNE.xpBuy} tamer XP)`, maxed ? 'max level' : `LV ${run.rank}: ${run.xp}/${TUNE.rankNeed[run.rank]}`, TUNE.xpPrice, 'arrow', 0x73eff6, () => { const up = shop.xp(run); if (up > 0) { G.audio.sfx('levelup'); toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan); } return up >= 0; }, maxed);
-    // what turns up, here and in the grass, is a matter of the land: rarer creatures live further on
-    txt(this, c, R.x, s.y + 172, 'FOUND IN THIS LAND (rarer creatures live further on)', 9, C.dim, 0, 0.5);
-    oddsRow(this, c, R.x, s.y + 187, oddsOf(run), { w: R.w });
+    // what the camp sells goes by the tamer's level, not the land: training brings rarer stock, holding back keeps it common
+    txt(this, c, R.x, s.y + 172, maxed ? `STOCK AT LEVEL ${run.rank}` : `STOCK AT LEVEL ${run.rank} (a higher level is shown rarer creatures)`, 9, C.dim, 0, 0.5);
+    oddsRow(this, c, R.x, s.y + 187, campOdds(run), { w: R.w });
     const by = s.y + s.h - 16;
     btn(this, c, L.cx, by, L.w, 30, `NEW STOCK ${rerollPrice(run)}g`, () => { if (shop.reroll(run)) redo(); else G.audio.sfx('deny'); }, { size: 12, sfx: 'buy' }).setDisabled(run.gold < rerollPrice(run));
     btn(this, c, R.cx, by, R.w, 30, 'PARTY', () => partyScreen(this, run, { onChange: redo }), { size: 12, icon: 'paw' });

@@ -67,6 +67,8 @@ t('five rarities, each stronger in body and ability, and every land leans rarer 
   for (let c = 2; c <= 5; c++) { assert(COST_MUL[c] > COST_MUL[c - 1] && COST_AB[c] > COST_AB[c - 1]); assert(COST_AB[c] / COST_AB[c - 1] >= COST_MUL[c] / COST_MUL[c - 1]); }
   for (let c = 1; c <= 5; c++) assert(SPECIES_IDS.some(id => getSpecies(id).cost === c), 'no rarity ' + c);
   const mean = o => o.reduce((a, v, i) => a + v * (i + 1), 0) / 100;
+  for (let k = 0; k <= TUNE.maxRank; k++) { assert.equal(TUNE.campOdds[k].reduce((a, b) => a + b), 100); if (k > TUNE.startRank) assert(mean(TUNE.campOdds[k]) > mean(TUNE.campOdds[k - 1]), 'camp stock at level ' + k); }
+  { const run = newRun({ seed: 5 }), at = (rank, zi) => { run.rank = rank; run.zi = zi; let s = 0; for (let i = 0; i < 300; i++) { rollShop(run); s += run.z.shop.mons.reduce((a, m) => a + getSpecies(m.sp).cost, 0); } return s; }; assert(at(8, 0) > at(2, 0) * 1.6, 'camp stock follows level'); assert(Math.abs(at(4, 4) - at(4, 0)) < at(4, 0) * 0.12, 'and not the land'); }
   for (let z = 0; z < TUNE.odds.length; z++) { assert.equal(TUNE.odds[z].reduce((a, b) => a + b), 100); if (z) assert(mean(TUNE.odds[z]) > mean(TUNE.odds[z - 1])); }
   const run = newRun({ seed: 3 }), first = oddsOf(run); nextZone(run); nextZone(run); assert(oddsOf(run)[3] > first[3] && oddsOf(run)[0] < first[0]);
   const r = rng(5), ab = c => abScale(makeMon(r, SPECIES_IDS.find(id => getSpecies(id).cost === c), {})); assert(ab(5) > ab(3) && ab(3) > ab(1));
