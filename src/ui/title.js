@@ -1,4 +1,4 @@
-// Title: continue or start an expedition, the codex, the Renown shop, options.
+// Title: continue or start an expedition, the codex, the Tamers' Lodge (ribbons for lasting kit), options.
 import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, panel, box, tap, monTile, traitChip, scroller, toast } from './kit.js';
 import { sheet, confirm, monCard, traitRow, oddsRow, WIDE } from './panels.js';
@@ -29,13 +29,13 @@ export class TitleScene extends Phaser.Scene {
     this.logo = this.add.container(lx, ly); r.add(this.logo);
     txt(this, this.logo, 0, -22, 'WILD', 54, '#a7f070', 0.5, 0.5, { bold: true }); txt(this, this.logo, 0, 26, 'CHORUS', 54, '#ffcd75', 0.5, 0.5, { bold: true });
     txt(this, r, lx, ly + 64, 'tame them · field them · let them sing', 13, C.dim);
-    panel(this, r, m.left + 62, m.UH - m.bot - 36, 108, 24, 0x1a1830, 0xffcd75, 0.9); txt(this, r, m.left + 62, m.UH - m.bot - 36, `◆ ${save.renown} Renown`, 12, C.gold, 0.5, 0.5, { bold: true });
+    panel(this, r, m.left + 62, m.UH - m.bot - 36, 108, 24, 0x1a1830, 0xffcd75, 0.9); txt(this, r, m.left + 62, m.UH - m.bot - 36, `◆ ${save.renown} Ribbon${save.renown === 1 ? '' : 's'}`, 12, C.gold, 0.5, 0.5, { bold: true });
     let y = m.cy - (can ? 102 : 72);
-    if (can) { btn(this, r, bx, y, 230, 44, 'CONTINUE', () => this.resume(saved), { fill: 0x2a4a30, border: 0xa7f070, size: 18 }); txt(this, r, bx, y + 30, `Zone ${saved.zi + 1} · ${saved.hearts} hearts · ${saved.party.length} creatures`, 10, C.dim); y += 62; }
+    if (can) { btn(this, r, bx, y, 230, 44, 'CONTINUE', () => this.resume(saved), { fill: 0x2a4a30, border: 0xa7f070, size: 18 }); txt(this, r, bx, y + 30, `Land ${saved.zi + 1} · ${saved.hearts} hearts · ${saved.party.length} creatures`, 10, C.dim); y += 62; }
     btn(this, r, bx, y, 230, 44, 'NEW EXPEDITION', () => (can ? confirm(this, 'Start over?', 'Your expedition in progress will be abandoned.', () => this.pickStarter()) : this.pickStarter()), { fill: can ? undefined : 0x2a4a30, border: can ? undefined : 0xa7f070, size: 18 }); y += 52;
     const bw = 111;
     btn(this, r, bx - bw / 2 - 4, y, bw, 38, 'CODEX', () => this.codex(), { icon: 'book', size: 13 });
-    btn(this, r, bx + bw / 2 + 4, y, bw, 38, 'RENOWN', () => this.renown(), { icon: 'star', iconTint: 0xffcd75, size: 13 }); y += 46;
+    btn(this, r, bx + bw / 2 + 4, y, bw, 38, 'LODGE', () => this.renown(), { icon: 'star', iconTint: 0xffcd75, size: 13 }); y += 46;
     btn(this, r, bx - bw / 2 - 4, y, bw, 38, 'OPTIONS', () => this.options(), { icon: 'gear', size: 13 });
     btn(this, r, bx + bw / 2 + 4, y, bw, 38, 'HOW TO', () => howTo(this), { icon: 'bang', size: 13 });
     txt(this, r, m.left + 10, m.UH - m.bot - 12, `${save.stats.wins} wins · ${save.stats.runs} expeditions · ${Object.values(save.codex).filter(c => c.c).length} species tamed`, 10, C.dim, 0, 0.5);
@@ -68,7 +68,7 @@ export class TitleScene extends Phaser.Scene {
     txt(this, c, R.x + 8, y0 + 104, `${sp.traits.length === 1 ? 'Feral: one trait, and stronger alone. ' : sp.traits.length === 3 ? 'Three traits: it fits almost any team. ' : ''}Evolves into ${sp.names[1]}, then ${sp.names[2]}: find two more ${sp.names[0]}s.`, 10, C.dim, 0, 0, { wrap: R.w - 16 });
     const show = () => {
       if (info) info.destroy(true); info = this.add.container(0, 0); c.add(info); if (save.maxAsc <= 0) return;
-      txt(this, info, R.cx, y0 + 172, `ASCENSION ${asc}`, 13, asc ? C.pink : C.dim, 0.5, 0.5, { bold: true }); txt(this, info, R.cx, y0 + 188, asc ? `Foes +${Math.round(asc * TUNE.ascMul * 100)}% · Renown +${asc * 25}%` : 'The standard expedition', 9, C.dim);
+      txt(this, info, R.cx, y0 + 172, `ASCENSION ${asc}`, 13, asc ? C.pink : C.dim, 0.5, 0.5, { bold: true }); txt(this, info, R.cx, y0 + 188, asc ? `Foes +${Math.round(asc * TUNE.ascMul * 100)}% · Ribbons +${asc * 25}%` : 'The standard expedition', 9, C.dim);
       btn(this, info, R.cx - 100, y0 + 178, 34, 26, '−', () => { asc = Math.max(0, asc - 1); show(); }, {}); btn(this, info, R.cx + 100, y0 + 178, 34, 26, '+', () => { asc = Math.min(save.maxAsc, asc + 1); show(); }, {});
     };
     show();
@@ -106,10 +106,10 @@ export class TitleScene extends Phaser.Scene {
     txt(this, s.c, s.cx, s.y + s.h - 16, e.c ? `Tamed up to ${'★'.repeat(e.c)}` : 'Seen, never tamed', 11, e.c ? C.green : C.dim);
   }
   renown() {
-    const s = sheet(this, 'RENOWN', { w: 520 }), redo = () => { s.close(); this.build(); this.renown(); };
+    const s = sheet(this, "THE TAMERS' LODGE", { w: 520 }), redo = () => { s.close(); this.build(); this.renown(); };
     txt(this, s.c, s.x + s.w - 34, s.y - 16, `◆ ${save.renown}`, 14, C.gold, 1, 0.5, { bold: true });
     const sc = scroller(this, s.c, s.x, s.y, s.w, s.h);
-    sc.add(txt(this, null, 2, 12, 'Earned at the end of every expedition, win or lose. Spent on lasting advantages.', 10, C.dim, 0, 0.5, { wrap: s.w - 4 }), 30);
+    sc.add(txt(this, null, 2, 16, 'The Lodge awards ribbons for what you bring home, win or lose: lands crossed, fights won, creatures evolved, species new to the codex. Trade them here for kit that every later expedition sets out with.', 10, C.dim, 0, 0.5, { wrap: s.w - 4 }), 40);
     for (const M of META) {
       const lv = metaLvl(M.id), row = this.add.container(0, 0), g = this.add.graphics(), maxed = lv >= M.max, cost = maxed ? 0 : M.cost(lv);
       box(g, 0, 0, s.w, 46, 0x1c1a34, maxed ? 0xffcd75 : 0x4a4670); row.add(g);
@@ -124,7 +124,7 @@ export class TitleScene extends Phaser.Scene {
 }
 
 export function optionsSheet(scene, onChange, extra) {
-  const ex = extra || [{ label: 'ERASE ALL PROGRESS', danger: true, cb: () => confirm(scene, 'Erase everything?', 'Renown, upgrades, the codex and any expedition in progress will be gone for good.', () => { resetSave(); if (onChange) onChange(); toast(scene, 'Progress erased', C.red); }, { yes: 'ERASE' }) }];
+  const ex = extra || [{ label: 'ERASE ALL PROGRESS', danger: true, cb: () => confirm(scene, 'Erase everything?', 'Ribbons, Lodge kit, the codex and any expedition in progress will be gone for good.', () => { resetSave(); if (onChange) onChange(); toast(scene, 'Progress erased', C.red); }, { yes: 'ERASE' }) }];
   const s = sheet(scene, extra ? 'PAUSED' : 'OPTIONS', { w: 560, h: 236 }), o = save.opts;
   const rows = [['music', 'Music'], ['sfx', 'Sound effects'], ['shake', 'Screen shake'], ['bloom', 'Bloom'], ['haptics', 'Vibration'], ['lowRes', 'Battery saver']];
   rows.forEach(([k, label], i) => {
@@ -144,7 +144,7 @@ export function howTo(scene, done) {
     ['sword', 0xff5c7a, 'PLACE THEM WELL', 'Foes strike whoever is nearest: tanks in front, shooters behind. Then read THEIR PLAN. Leapers, piercing lines and blasts all depend on where you stand.'],
     ['i_fang', 0xffffff, 'ARM THEM RIGHT', 'Fangs for attackers, orbs for casters, shells for whoever stands in front. Foes hold items too, and the best one they hold is your prize.'],
     ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them. Creatures have no levels: three of a kind merge into the next form.'],
-    ['heart', 0xff5c7a, 'HEARTS AND THE DROP', 'A lost fight costs a heart; lose them all and the expedition ends. In a fight, damage fills the meter: tap DROP to speed your team up.'],
+    ['heart', 0xff5c7a, 'HEARTS AND RIBBONS', "A lost fight costs a heart, a Warden two; lose them all and the expedition ends. Win or lose, the Tamers' Lodge pays ribbons for what you did, to outfit the next one."],
   ];
   L.forEach(([ic, tint, h, d], i) => { const col = i % 2 ? s.R : s.L, y = s.y + 4 + Math.floor(i / 2) * 74; s.c.add(img(scene, null, col.x + 16, y + 14, ic, 3, tint)); txt(scene, s.c, col.x + 40, y, h, 13, C.gold, 0, 0, { bold: true }); txt(scene, s.c, col.x + 40, y + 16, d, 10, C.text, 0, 0, { wrap: col.w - 44 }); });
   btn(scene, s.c, s.cx, s.y + s.h - 20, 160, 34, 'GOT IT', () => s.close(), { fill: 0x2a4a30, border: 0xa7f070 });

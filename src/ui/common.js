@@ -41,8 +41,8 @@ export function celebrate(scene, run, merges, done) {
   next();
 }
 
-// The expedition is over, one way or another: bank the Renown and go home.
-// bank the Renown once, whatever happens to the window that announces it
+// The expedition is over, one way or another: the Lodge's ribbons are banked (save.renown) and you go home.
+// Banked once, whatever happens to the window that announces it.
 export function settle(run) {
   if (run.settled != null) return run.settled;
   const earned = run.settled = renownFor(run), st = save.stats; run.over = true;
@@ -54,14 +54,15 @@ export function endRun(scene, run, o = {}) {
   const earned = settle(run); G.run = null;
   const s = sheet(scene, run.won ? 'EXPEDITION COMPLETE' : o.quit ? 'EXPEDITION ABANDONED' : 'THE CHORUS FALLS SILENT', { w: 600, h: 286, modal: true, color: run.won ? C.gold : C.red, border: run.won ? 0xffcd75 : 0xff5c7a }), L = s.L, R = s.R;
   G.audio.sfx(run.won ? 'levelup' : 'die');
-  const rows = [['Zones cleared', run.stats.zones], ['Battles won', `${run.stats.wins} / ${run.stats.battles}`], ['Creatures befriended', run.stats.caught], ['Evolutions', run.stats.merges], ['New to the codex', run.stats.newSpecies], ['Gold earned', run.stats.gold], ['Ascension', run.asc]];
+  const rows = [['Lands crossed', run.stats.zones], ['Battles won', `${run.stats.wins} / ${run.stats.battles}`], ['Creatures befriended', run.stats.caught], ['Evolutions', run.stats.merges], ['New to the codex', run.stats.newSpecies], ['Gold earned', run.stats.gold], ['Ascension', run.asc]];
   rows.forEach(([k, v], i) => { txt(scene, s.c, L.x + 4, s.y + 12 + i * 22, k, 13, C.dim, 0, 0.5); txt(scene, s.c, L.x + L.w - 4, s.y + 12 + i * 22, String(v), 14, C.text, 1, 0.5, { bold: true }); });
   txt(scene, s.c, R.x, s.y + 8, 'YOUR LAST CHORUS', 10, C.dim, 0, 0.5);
   const team = run.party.filter(m => m.slot).slice(0, 8), pitch = R.w / 8;
   team.forEach((mm, i) => monTile(scene, s.c, R.x + pitch / 2 + i * pitch, s.y + 36, mm, Math.min(34, pitch - 2)));
   panel(scene, s.c, R.cx, s.y + 92, R.w, 44, 0x2a2650, 0xffcd75);
-  txt(scene, s.c, R.cx, s.y + 92, `+${earned} RENOWN`, 22, C.gold, 0.5, 0.5, { bold: true });
-  if (run.newAsc) txt(scene, s.c, R.cx, s.y + 128, `Ascension ${save.maxAsc} unlocked`, 12, C.pink);
+  txt(scene, s.c, R.cx, s.y + 92, `+${earned} RIBBON${earned === 1 ? '' : 'S'}`, 22, C.gold, 0.5, 0.5, { bold: true });
+  txt(scene, s.c, R.cx, s.y + 120, "from the Tamers' Lodge, for lands crossed, fights won, evolutions and new species. Spend them at the Lodge on the title screen.", 9, C.dim, 0.5, 0, { wrap: R.w });
+  if (run.newAsc) txt(scene, s.c, R.cx, s.y + 176, `Ascension ${save.maxAsc} unlocked`, 12, C.pink);
   btn(scene, s.c, R.cx, s.y + s.h - 22, 180, 38, 'HOME', () => { s.close(); scene.scene.start('title'); }, { fill: 0x2a4a30, border: 0xa7f070 });
   return s;
 }

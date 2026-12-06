@@ -20,7 +20,7 @@ export const TUNE = {
   foeStar2: [0.1, 0.5, 0.7, 0.62, 0.48, 0.4], foeStar3: [0, 0.03, 0.15, 0.32, 0.5, 0.6],
   // A trim on foes' health and damage, by land. Most of the climb is in who the foes are (numbers, stars, rarity, held items);
   // this only evens out what is left, so that a team fielded without thought wins a wild fight about two times in three.
-  foeMul: { pack: [0.6, 0.96, 1.17, 1.35, 1.45], rival: [0.63, 0.92, 0.88, 0.99, 1.1], warden: [0.62, 1.6, 1.35, 1.3, 1.35] },
+  foeMul: { pack: [0.55, 0.9, 1.08, 1.22, 1.3], rival: [0.6, 0.93, 0.86, 0.95, 1.03], warden: [0.54, 1.45, 1.1, 1.13, 1.1] },
   packDanger: 0.1, rivalDanger: 0.04, wardenDanger: 0.12, // and within a zone: the farther east, the tougher
   deepMul: 0.14, ascMul: 0.05,
   aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
@@ -208,10 +208,12 @@ export function leapPlan(mine, foes, relics = []) {
 }
 export const playerTeam = run => fielded(run).map(m => ({ mon: m, c: m.slot[0], r: m.slot[1] }));
 export function foeMul(run, e) { const z = run.zi, k = zi(TUNE.foeMul[(e && e.kind) || 'pack'] || TUNE.foeMul.pack, z) * (1 + TUNE.deepMul * Math.max(0, z - TUNE.zones + 1)) * (1 + TUNE.ascMul * run.asc) * (1 + ((e && e.danger) || 0)); return { hp: k, ad: k }; }
+// the strongest creature left on the bench: the one an Understudy sends in
+export const reserveOf = run => benched(run).slice().sort((a, b) => monPower(b) - monPower(a))[0] || null;
 export function makeBattle(run, e) {
   const mine = playerTeam(run), els = new Set(mine.map(p => getSpecies(p.mon.sp).elem));
   for (const p of foeTeam(run, e)) hooks.seen(p.mon.sp, p.mon.star);
-  return new Battle([mine, foeTeam(run, e)], { seed: mix32(run.seed, 1000 + run.stats.battles * 17 + e.id), relics: run.relics, foeMul: foeMul(run, e), pure: mine.length >= 3 && els.size === 1 });
+  return new Battle([mine, foeTeam(run, e)], { seed: mix32(run.seed, 1000 + run.stats.battles * 17 + e.id), relics: run.relics, foeMul: foeMul(run, e), pure: mine.length >= 3 && els.size === 1, reserve: reserveOf(run) });
 }
 
 // ---------- after a battle ----------

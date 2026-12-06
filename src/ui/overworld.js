@@ -157,7 +157,7 @@ export class WorldScene extends Phaser.Scene {
     const run = this.run;
     optionsSheet(this, null, [
       { label: 'SAVE AND QUIT TO TITLE', cb: () => { this.savePos(); keep(run); this.scene.start('title'); } },
-      { label: 'ABANDON EXPEDITION', danger: true, cb: () => confirm(this, 'Abandon the expedition?', 'It ends here. You keep the Renown earned so far.', () => endRun(this, run, { quit: true }), { yes: 'ABANDON' }) },
+      { label: 'ABANDON EXPEDITION', danger: true, cb: () => confirm(this, 'Abandon the expedition?', 'It ends here. You keep the ribbons earned so far.', () => endRun(this, run, { quit: true }), { yes: 'ABANDON' }) },
     ]);
   }
 

@@ -72,9 +72,9 @@ const ICON = {
   t_pack: 'paw', t_sky: 'feather', t_titan: 'horn', t_spirit: 'moon',
   c_bulwark: 'shield', c_striker: 'sword', c_stalker: 'fang', c_seer: 'eye', c_ranger: 'bow', c_mender: 'plus',
   i_fang: 'fang', i_claw: 'claw', i_hide: 'hide', i_shell: 'shell', i_talisman: 'talisman', i_orb: 'orb', i_bell: 'bell', i_eye: 'eye', i_collar: 'collar', i_seed: 'seed',
-  r_tent: 'tent', r_heart: 'heart', r_gourd: 'coin', r_whistle: 'horn', r_clover: 'leaf', r_metro: 'note', r_encore: 'sound', r_horn: 'horn', r_scale: 'shield', r_moon: 'moon', r_stone: 'sword', r_lens: 'eye',
-  r_feather: 'feather', r_ration: 'bag', r_wind: 'feather', r_board: 'book', r_quill: 'feather', r_duet: 'paw', r_note: 'note', r_coin: 'coin', r_prism: 'prism', r_glass: 'gem', r_rainbow: 'star', r_seal: 'lock',
-  r_flask: 'flask', r_pup: 'paw', r_egg: 'egg', r_compass: 'compass', r_banner: 'banner', b_splice: 'rift', b_evolve: 'arrow', b_pact: 'skull', b_train: 'book', b_mutate: 'dice',
+  r_tent: 'tent', r_heart: 'heart', r_gourd: 'coin', r_whistle: 'horn', r_clover: 'leaf', r_van: 'shield', r_perch: 'bow', r_horn: 'horn', r_scale: 'shield', r_moon: 'moon', r_spurs: 'bolt', r_fitted: 'collar',
+  r_feather: 'feather', r_ration: 'bag', r_under: 'arrow', r_board: 'book', r_quill: 'feather', r_duet: 'paw', r_note: 'note', r_coin: 'coin', r_prism: 'prism', r_wild: 'paw', r_rainbow: 'star', r_seal: 'lock',
+  r_den: 'tent', r_pup: 'paw', r_egg: 'egg', r_compass: 'compass', r_banner: 'banner', b_splice: 'rift', b_evolve: 'arrow', b_pact: 'skull', b_train: 'book', b_mutate: 'dice',
   heart: 'heart', coin: 'coin', paw: 'paw', bag: 'bag', book: 'book', gear: 'gear', note: 'note', lock: 'lock', x: 'x', check: 'check', bang: 'bang', arrow: 'arrow', root: 'root', star: 'star', tent: 'tent', sound: 'sound', skull: 'skull', sword: 'sword',
 };
 const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];

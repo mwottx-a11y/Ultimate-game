@@ -24,14 +24,16 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
    holds, where their Stalkers will land, and **their plan**: the few things they will do that depend on where
    you stand.
 3. **Watch the fight.** Creatures act on their own, eight sim ticks to a beat, and cast on the half-beat.
-   Damage fills the **DROP** meter: hit it and your team speeds up while the band lets loose. Tap a foe to mark
-   it as the focus target.
+   Once you press FIGHT the only thing left to you is to tap a foe and mark it as the focus target: the fight is
+   won or lost by what you chose before it. When either side is down to its last third the band lets loose
+   for the finale.
 4. **Collect.** Gold (with interest), XP, loot, and after a wild pack the chance to **befriend** one of
    them with a charm. Three of the same creature at the same star **merge into its next form**, and that is
    the only way a creature gets stronger apart from what it holds.
 5. Beat the Warden, take one of three **relics**, and the gate opens to the next land. Five lands make an expedition; after that the
-   deep wilds go on for as long as you last. Renown earned along the way buys permanent upgrades, and each win
-   unlocks the next Ascension.
+   deep wilds go on for as long as you last. Win or lose, the **Tamers' Lodge** awards ribbons for what you
+   bring home (lands crossed, fights won, evolutions, species new to the codex), and trades them for kit that
+   every later expedition sets out with. Each win unlocks the next Ascension.
 
 ## Three decisions win a fight
 
@@ -89,7 +91,8 @@ them changing one decision at a time. See *Balance* below for the numbers.
 - **Quirks** (one or two per creature), **aspects** (an extra element, where there is room), **shinies**.
 - **Loot**: six rarities, rolled affixes, and legendary powers (echo casts, phoenix, trait emblems, ...).
   Two held items per creature, and an item on the right creature is worth far more than on the wrong one.
-- **Relics** (run-wide rules), **shrine boons** (splice an element, force an evolution, blood pacts, ...).
+- **Relics** (run-wide rules, many of which pay for a way of building: a front row that takes less, a back row
+  that hits harder, a creature that holds nothing, an Understudy who comes off the bench), **shrine boons** (splice an element, force an evolution, blood pacts, ...).
 - **Your team is the band.** Every element is a genre (Fire metal, Frost jazz, Volt funk, Void synthwave,
   Nature celtic, Steel chip-rock, Arcane baroque, anomalies latin). The mix follows who is on the board, the
   strongest creature calls the tune, and each cast is sung in key.
@@ -115,7 +118,7 @@ npm install
 npm run dev        # Vite dev server (entry: dev.html)
 npm run sim        # headless bot: node tools/sim.mjs [runs] [ascension] [auto|careless|careful] [hearts] [first seed]
 npm run deploy     # single-file build -> index.html at the repo root
-npm test           # the rules that must not drift (21 assert-based checks)
+npm test           # the rules that must not drift (22 assert-based checks)
 node tools/levers.mjs 150      # how far each decision moves an even fight
 node tools/tune.mjs 10 400 9   # refit the enemy trim to target win rates
 node tools/sheet.mjs out.png   # contact sheet of every species and form

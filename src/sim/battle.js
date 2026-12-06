@@ -4,13 +4,12 @@
 import { rng, clamp } from '../rng.js';
 import { ARCH, COST_MUL, COST_AB, STAR_MUL, STAR_AB, TRAITS, tierOf, COLS, ROWS, HALF, cellX, cellZ, hexDist, neighbors, beats, STRONG, WEAK, ELEMS, ALL_TRAITS, MAX_TRAITS, FERAL } from '../data/core.js';
 import { getSpecies } from '../data/species.js';
-import { itemStats, POWERS } from '../data/items.js';
+import { itemStats, POWERS, suits } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
 
 export const TPS = 16, TPB = 8;                      // nominal ticks per second (at 120 BPM), ticks per beat
 const S = sec => Math.round(sec * TPS);
 const OVERTIME = S(40), HARD_END = S(80);
-export const DROP_BEATS = 8;
 
 // ---------- stat blocks (shared with the party screen) ----------
 export function monMods(mon) {
@@ -60,7 +59,7 @@ export class Battle {
   // o: { seed, relics: [ids], foeMul: { hp, ad }, wild: bool }
   constructor(teams, o = {}) {
     this.o = o; this.rand = rng(o.seed || 1); this.t = 0; this.units = []; this.ev = []; this.winner = null; this.pending = [];
-    this.relics = o.relics || []; this.grid = new Array(COLS * ROWS).fill(null); this.gold = 0; this.deaths = [0, 0]; this.dropT = [0, 0]; this.meter = 0; this.casts = 0; this.focus = [null, null];
+    this.relics = o.relics || []; this.grid = new Array(COLS * ROWS).fill(null); this.gold = 0; this.deaths = [0, 0]; this.casts = 0; this.focus = [null, null];
     this.traits = [teamTraits(teams[0].map(u => u.mon), this.relics), teamTraits(teams[1].map(u => u.mon), [])];
     for (let team = 0; team < 2; team++) for (const s of teams[team]) this.spawn(s.mon, team, s.c, s.r, { boss: s.boss });
     this.start();
@@ -81,8 +80,14 @@ export class Battle {
     if ((v = T('seer'))) add('ap', v);
     if ((v = T('ranger'))) { add('asPct', v); if (this.tier(team, 'ranger') >= 1) add('range', 1); }
     if (team === 0) {
-      if (this.has('whetstone')) add('adPct', 15); if (this.has('lens')) add('ap', 22); if (this.has('feather')) add('asPct', 12); if (this.has('rations')) add('hpPct', 13);
-      if (this.has('bloodmoon')) add('ls', 9); if (this.has('prelude')) add('mana0', 25); if (this.has('glass')) { add('dmgPct', 30); add('dr', -15); }
+      if (this.has('feather')) add('asPct', 12); if (this.has('rations')) add('hpPct', 13); if (this.has('bloodmoon')) add('ls', 9); if (this.has('prelude')) add('mana0', 25);
+      // relics that pay for where a creature stands and what it holds
+      if (!o.summoned) {
+        if (this.has('vanguard') && r === HALF) add('dr', 15); if (this.has('perch') && r === ROWS - 1) add('dmgPct', 18); if (this.has('spurs') && (c === 0 || c === COLS - 1)) add('asPct', 20);
+        const held = (mon.gear || []).filter(Boolean);
+        if (this.has('wildheart') && !held.length) { add('hpPct', 25); add('dmgPct', 25); }
+        if (this.has('fitted') && held.length === 2 && held.every(it => suits(it, sp.cls))) add('dmgPct', 18);
+      }
       if (this.has('underdog') && mon.star === 1) { add('hpPct', 35); add('adPct', 35); }
       if (this.has('rainbow')) add('dmgPct', 5 * ELEMS.filter(e => this.traits[0][e]).length);
       if (this.has('purist') && this.o.pure) { add('dmgPct', 30); add('hpPct', 30); }
@@ -104,7 +109,7 @@ export class Battle {
   }
   start() {
     for (const u of this.units.slice()) {
-      const team = u.team, sh = (this.tier(team, 'bulwark') >= 1 ? 0.15 : 0) + (team === 0 && this.has('aegis') ? 0.14 : 0);
+      const team = u.team, sh = (this.tier(team, 'bulwark') >= 1 ? 0.15 : 0) + (team === 0 && this.has('aegis') ? 0.14 : 0) + (team === 0 && this.has('den') && !u.summoned && this.adjacent(u, true).length >= 2 ? 0.2 : 0);
       if (sh) this.shield(u, u, u.maxHp * sh, S(8), true);
       if (team === 0 && this.has('warhorn')) { u.hasteT = S(4); u.hasteP = 35; }
       if (u.pows.includes('guardian')) for (const a of this.adjacent(u, true)) this.shield(u, a, u.maxHp * 0.25, S(8), true);
@@ -134,14 +139,14 @@ export class Battle {
   }
   mag(u, p) { return p * STAR_AB[u.star] * COST_AB[u.sp.cost] * (1 + u.st.ap / 100) * (1 + u.st.abPct / 100) * (u.summoned ? 0.5 : 1); }
   phys(u, p) { return u.ad * p / 100 * (1 + u.st.ap / 200) * (1 + u.st.abPct / 100); }
-  dur(u, sec) { return S(sec * (u.team === 0 && this.has('catalyst') ? 1.5 : 1)); }
+  dur(u, sec) { return S(sec); }
 
   // kind: 'phys' | 'magic' | 'true'. o: { atk (a basic attack), crit, noType, dot }
   dmg(src, tgt, base, kind, o = {}) {
     if (tgt.dead || base <= 0) return 0;
     let v = base, strong = 0;
     if (src) {
-      if (!o.noType && kind !== 'true') { if (beats(src.elem, tgt.elem)) { v *= src.team === 0 && this.has('prism') ? 1.5 : STRONG; strong = 1; } else if (beats(tgt.elem, src.elem)) { v *= WEAK; strong = -1; } }
+      if (!o.noType && kind !== 'true') { if (beats(src.elem, tgt.elem)) { v *= src.team === 0 && this.has('prism') ? STRONG + 0.3 : STRONG; strong = 1; } else if (beats(tgt.elem, src.elem)) { v *= WEAK; strong = -1; } }
       let m = 1 + src.st.dmgPct / 100;
       if (src.flags.vengeful && this.deaths[src.team] > 0) m += 0.3;
       if (src.lonerOn) m += 0.25;
@@ -162,7 +167,6 @@ export class Battle {
     if (src) {
       src.dealt += v;
       const ls = src.st.ls + (src.lsT > 0 ? src.lsV : 0); if (ls > 0 && !o.dot) this.heal(src, src, v * ls / 100, true);
-      if (src.team === 0 && !o.dot) this.meter = Math.min(1, this.meter + (v / tgt.maxHp) * 0.05 * (this.has('metronome') ? 1.4 : 1));
       // fire: everything a Fire creature does sets its target alight
       if (src.burnTr && !o.dot) { tgt.burnT = this.dur(src, 3); tgt.burnP = Math.max(tgt.burnP, src.burnTr); tgt.burnSrc = src; }
       if (o.atk && tgt.pows.includes('thorns') && kind === 'phys') this.dmg(null, src, v * 0.3, 'true', { dot: true });
@@ -189,14 +193,15 @@ export class Battle {
   riders(u, tgt, ab) { if (ab.stun) this.stun(u, tgt, ab.stun); if (ab.chill) this.chill(u, tgt, ab.chill, 3); if (ab.burn) { tgt.burnT = this.dur(u, 4); tgt.burnP = Math.max(tgt.burnP, 2.5); tgt.burnSrc = u; } if (u.freezeTr) this.stun(u, tgt, 1); }
   kill(u, src) {
     if (u.dead) return;
-    const rise = !u.revived && !u.summoned && (u.pows.includes('phoenix') ? 0.4 : u.team === 0 && this.has('secondwind') && !this.windUsed ? 0.5 : 0);
-    if (rise) { if (!u.pows.includes('phoenix')) this.windUsed = true; u.revived = true; u.hp = Math.round(u.maxHp * rise); u.stunT = 0; u.burnT = 0; this.ev.push({ t: 'revive', u: u.id }); return; }
+    const rise = !u.revived && !u.summoned && u.pows.includes('phoenix') ? 0.4 : 0;
+    if (rise) { u.revived = true; u.hp = Math.round(u.maxHp * rise); u.stunT = 0; u.burnT = 0; this.ev.push({ t: 'revive', u: u.id }); return; }
     u.dead = true; u.hp = 0; this.grid[u.r * COLS + u.c] = null; if (!u.summoned) this.deaths[u.team]++;
     this.ev.push({ t: 'die', u: u.id, x: u.x, z: u.z, by: src ? src.id : 0 });
-    if (u.team === 0) this.meter = Math.min(1, this.meter + 0.08);
+    // the understudy: the strongest creature left on the bench takes the place of the first to fall
+    if (u.team === 0 && !u.summoned && this.o.reserve && this.has('understudy') && !this.subUsed) { this.subUsed = true; const n = this.spawn(this.o.reserve, 0, u.c, u.r); n.hp = Math.round(n.maxHp * 0.7); n.cd = 6; this.ev.push({ t: 'revive', u: n.id }); }
     if (src && !src.dead) {
       src.kills++;
-      if (src.team === 0) { this.meter = Math.min(1, this.meter + 0.1 * (this.has('metronome') ? 1.4 : 1)); if (src.flags.lucky && this.rand.chance(0.2)) this.coin(u); if (src.pows.includes('midas') && this.gold < 3 && this.rand.chance(0.35)) this.coin(u); }
+      if (src.team === 0) { if (src.flags.lucky && this.rand.chance(0.2)) this.coin(u); if (src.pows.includes('midas') && this.gold < 3 && this.rand.chance(0.35)) this.coin(u); }
       if (src.pows.includes('reaper')) { src.mana = Math.min(src.st.mana, src.mana + 30); this.heal(src, src, src.maxHp * 0.15, false); }
       if (src.execRefund === this.t) src.mana = src.st.mana * 0.5;
     }
@@ -211,17 +216,11 @@ export class Battle {
     if (!a || !b) { this.winner = a ? 0 : 1; this.ev.push({ t: 'end', w: this.winner }); }
   }
   mark(team, u) { this.focus[team] = u && !u.dead && u.team !== team ? u : null; return this.focus[team]; }
-  // the player's one button: the band drops and the team doubles down
-  drop(team = 0) {
-    if (team === 0) { if (this.meter < 1 || this.dropT[0] > 0) return false; this.meter = 0; }
-    this.dropT[team] = (DROP_BEATS + (team === 0 && this.has('encore') ? 4 : 0)) * TPB; this.ev.push({ t: 'drop', team }); return true;
-  }
 
   // ---------- one tick ----------
   tick() {
     if (this.winner !== null) return;
     const t = ++this.t, n = this.units.length, off = t % Math.max(1, n);
-    for (let k = 0; k < 2; k++) if (this.dropT[k] > 0) this.dropT[k]--;
     for (let i = this.pending.length - 1; i >= 0; i--) { const p = this.pending[i]; if (p.at <= t) { this.pending.splice(i, 1); p.fn(); if (this.winner !== null) return; } }
     for (let i = 0; i < n; i++) { const u = this.units[(i + off) % n]; if (!u.dead) this.act(u, t); if (this.winner !== null) return; }
     if (t >= HARD_END) { const f = k => this.alive(k).reduce((a, u) => a + u.hp / u.maxHp, 0); this.winner = f(0) > f(1) ? 0 : 1; this.ev.push({ t: 'end', w: this.winner, timeout: true }); }
@@ -256,7 +255,7 @@ export class Battle {
       this.attack(u, tg);
     } else { if (u.cd > 0) u.cd--; this.step(u, tg); }
   }
-  asOf(u) { let m = 1; if (u.chillT > 0) m *= 1 - u.chillP / 100; if (u.hasteT > 0) m *= 1 + u.hasteP / 100; if (this.dropT[u.team] > 0) m *= 1.6; return u.st.as * m * (1 + u.tempo / 100); }
+  asOf(u) { let m = 1; if (u.chillT > 0) m *= 1 - u.chillP / 100; if (u.hasteT > 0) m *= 1 + u.hasteP / 100; return u.st.as * m * (1 + u.tempo / 100); }
   attack(u, tg) {
     u.cd = Math.max(2, Math.round(TPS / this.asOf(u))); u.nAtk++; u.lunge = 3;
     if (u.pows.includes('berserk')) u.tempo = Math.min(60, u.tempo + 4);
@@ -273,7 +272,7 @@ export class Battle {
       if (u.pows.includes('stormcaller') && u.nAtk % 4 === 0) { this.ev.push({ t: 'fx', k: 'bolt', x: tg.x, z: tg.z, el: 'volt' }); this.dmg(u, tg, 150 * STAR_AB[u.star], 'magic', {}); if (!tg.dead) this.stun(u, tg, 0.3); }
     };
     if (delay) this.pending.push({ at: this.t + delay, fn: hit }); else hit();
-    u.mana = Math.min(u.st.mana, u.mana + 12 * (1 + u.st.manaGain / 100) * (this.dropT[u.team] > 0 ? 1.5 : 1));
+    u.mana = Math.min(u.st.mana, u.mana + 12 * (1 + u.st.manaGain / 100));
   }
   step(u, tg) {
     // breadth-first over free cells to the nearest cell from which tg is in range

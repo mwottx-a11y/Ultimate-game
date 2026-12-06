@@ -4,7 +4,7 @@
 //   'auto'      the AUTO and EQUIP BEST buttons, nothing more
 //   'careless'  anyone, holding anything, standing anywhere
 //   'careful'   starts from AUTO and keeps any change that does better in a few rehearsals of the fight
-import { newRun, makeBattle, afterBattle, autoPlace, autoEquip, tryCatch, wouldMerge, partyFull, release, monPower, rollShop, shop, monPrice, openChest, shrineBoons, takeBoon, takeRelic, nextZone, teamCap, fielded, foeTeam, foeMul, playerTeam, formationOf, TUNE, BOONS } from '../src/sim/run.js';
+import { newRun, makeBattle, afterBattle, autoPlace, autoEquip, tryCatch, wouldMerge, partyFull, release, monPower, rollShop, shop, monPrice, openChest, shrineBoons, takeBoon, takeRelic, nextZone, teamCap, fielded, foeTeam, foeMul, playerTeam, formationOf, reserveOf, TUNE, BOONS } from '../src/sim/run.js';
 import { getSpecies } from '../src/data/species.js';
 import { Battle } from '../src/sim/battle.js';
 import { COLS, ROWS, HALF } from '../src/data/core.js';
@@ -14,8 +14,8 @@ import { rng, mix32 } from '../src/rng.js';
 export function rehearse(run, e, seeds, hard = 1) {
   const mine = playerTeam(run), foe = foeTeam(run, e), els = new Set(mine.map(p => getSpecies(p.mon.sp).elem)), fm = foeMul(run, e); let w = 0, sc = 0;
   for (const s of seeds) {
-    const b = new Battle([mine, foe], { seed: s, relics: run.relics, foeMul: { hp: fm.hp * hard, ad: fm.ad * hard }, pure: mine.length >= 3 && els.size === 1 }); let g = 0;
-    while (b.winner === null && g++ < 5000) { b.tick(); if (b.meter >= 1) b.drop(0); }
+    const b = new Battle([mine, foe], { seed: s, relics: run.relics, foeMul: { hp: fm.hp * hard, ad: fm.ad * hard }, pure: mine.length >= 3 && els.size === 1, reserve: reserveOf(run) }); let g = 0;
+    while (b.winner === null && g++ < 5000) b.tick();
     const left = k => b.units.filter(u => !u.dead && !u.summoned && u.team === k).reduce((a, u) => a + u.hp / u.maxHp, 0);
     if (b.winner === 0) { w++; sc += 1 + left(0) / Math.max(1, mine.length); } else sc -= left(1) / Math.max(1, foe.length);
   }
@@ -76,7 +76,7 @@ export function playRun(seed, o = {}) {
   if (o.hearts) run.hearts = run.maxHearts = o.hearts;
   const fight = e => {
     prepare(run, e, policy, r, o); if (o.onFight) o.onFight(run, e);
-    const b = makeBattle(run, e); let g = 0; while (b.winner === null && g++ < 5000) { b.tick(); if (b.meter >= 1) b.drop(0); }
+    const b = makeBattle(run, e); let g = 0; while (b.winner === null && g++ < 5000) b.tick();
     const sum = b.summary(), res = afterBattle(run, e, sum); if (o.onResult) o.onResult(run, e, res, sum.ticks); return res;
   };
   let safety = 0;

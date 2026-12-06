@@ -30,17 +30,17 @@ const RAW = [
   // ---- frost
   ['chillit', ['Chillit', 'Frostowl', 'Auroracle'], 'frost', 'seer', 1, 'bird', [0xcfeeff, 0x73b8f6, 0xffcd75], { ears: 'point', eyes: 'cute' }, { t: 'bolt', name: 'Ice Shard', p: 250, chill: 30 }],
   ['icecub', ['Icecub', 'Bergbear', 'Avalanchor'], 'frost', 'bulwark', 2, 'beast', [0xf0f8ff, 0x9ad4f6, 0x3b5dc9], { ears: 'round', tail: 'none', pattern: 'belly' }, { t: 'slam', name: 'Avalanche', p: 150, stun: 1.5 }],
-  ['snowpup', ['Snowpup', 'Rimewolf', 'Glacierfang'], 'frost', 'striker', 2, 'beast', [0x8fc8f0, 0xf4fbff, 0x2f4a8a], { ears: 'point', tail: 'bush', pattern: 'belly' }, { t: 'strike', name: 'Frostbite', p: 240, chill: 40 }],
+  ['snowpup', ['Snowpup', 'Rimewolf', 'Glacierfang'], 'frost', 'striker', 2, 'beast', [0x8fc8f0, 0xf4fbff, 0x2f4a8a], { ears: 'point', tail: 'bush', pattern: 'belly' }, { t: 'strike', name: 'Winter Bite', p: 240, chill: 40 }],
   ['flurrie', ['Flurrie', 'Snowsylph', 'Borealis'], 'frost', 'mender', 3, 'fairy', [0xe8f6ff, 0x9ae0ff, 0xc8a0ff], { wings: 2, fly: 1 }, { t: 'ward', name: 'Aurora Veil', p: 150, n: 9 }],
   ['shiverling', ['Shiverling', 'Hailwraith', 'Cryolich'], 'frost', 'stalker', 4, 'ghost', [0x9ad4f6, 0x3b5dc9, 0xffffff], { eyes: 'glow', horns: 1 }, { t: 'leap', name: 'Cold Snap', p: 270, splashStun: 1 }],
   // ---- arcane
-  ['runelet', ['Runelet', 'Glyphon', 'Archsigil'], 'arcane', 'mender', 1, 'blob', [0xff9ad8, 0xfff1a8, 0x73eff6], { gem: 1, fly: 1, eyes: 'cute' }, { t: 'heal', name: 'Mending Glyph', p: 230, n: 1 }],
-  ['glimmer', ['Glimmer', 'Lumisprite', 'Prismage'], 'arcane', 'seer', 2, 'fairy', [0xffc8ec, 0xfff7c8, 0x73eff6], { wings: 2, fly: 1 }, { t: 'blast', name: 'Prism Burst', p: 185, r: 1 }],
+  ['runelet', ['Humlet', 'Chantra', 'Hymnarch'], 'arcane', 'mender', 1, 'blob', [0xff9ad8, 0xfff1a8, 0x73eff6], { gem: 1, fly: 1, eyes: 'cute' }, { t: 'heal', name: 'Mending Hum', p: 230, n: 1 }],
+  ['glimmer', ['Glimmer', 'Lumisprite', 'Prismage'], 'arcane', 'seer', 2, 'fairy', [0xffc8ec, 0xfff7c8, 0x73eff6], { wings: 2, fly: 1 }, { t: 'blast', name: 'Dazzle', p: 185, r: 1 }],
   ['tomekin', ['Tomekin', 'Scribbit', 'Grimoire'], 'arcane', 'ranger', 3, 'biped', [0xb06bd9, 0xffe2a8, 0xffcd75], { ears: 'point', horns: 0, gem: 1 }, { t: 'summon', name: 'Ink Familiar', n: 1, hp: 0.5, ad: 0.6 }],
-  ['starcub', ['Starcub', 'Novabear', 'Cosmoth'], 'arcane', 'bulwark', 5, 'beast', [0x4a3a8a, 0xff8ad8, 0xfff1a8], { ears: 'round', pattern: 'stars', gem: 1, tail: 'none' }, { t: 'nova', name: 'Event Horizon', p: 220, r: 2, stun: 1.5, shield: 400 }],
+  ['starcub', ['Starcub', 'Novabear', 'Cosmoth'], 'arcane', 'bulwark', 5, 'beast', [0x4a3a8a, 0xff8ad8, 0xfff1a8], { ears: 'round', pattern: 'stars', gem: 1, tail: 'none' }, { t: 'nova', name: 'Star Roar', p: 220, r: 2, stun: 1.5, shield: 400 }],
   // ---- void
   ['gloomlet', ['Gloomlet', 'Shadefang', 'Umbralisk'], 'void', 'stalker', 1, 'beast', [0x5a3d8a, 0x2a1f4a, 0xff5c7a], { ears: 'point', wings: 1, tail: 'thin', eyes: 'glow' }, { t: 'execute', name: 'Shadow Bite', p: 220 }],
-  ['hollowisp', ['Hollowisp', 'Nullshade', 'Voidmaw'], 'void', 'seer', 3, 'ghost', [0x3a2a6b, 0x9a6bff, 0x73eff6], { eyes: 'one' }, { t: 'curse', name: 'Null Curse', p: 140, vuln: 30, dur: 5 }],
+  ['hollowisp', ['Hollowisp', 'Nullshade', 'Voidmaw'], 'void', 'seer', 3, 'ghost', [0x3a2a6b, 0x9a6bff, 0x73eff6], { eyes: 'one' }, { t: 'curse', name: 'Hollow Stare', p: 140, vuln: 30, dur: 5 }],
   ['dreglet', ['Dreglet', 'Abyssal', 'Leviathane'], 'void', 'bulwark', 4, 'blob', [0x4a2f7a, 0xff5ccd, 0xc8f4ff], { horns: 2, eyes: 'many', spikes: 1 }, { t: 'drain', name: 'Devour', p: 260, heal: 1 }],
   ['riftling', ['Riftling', 'Rendwraith', 'Oblivion'], 'void', 'striker', 5, 'biped', [0x2a1f4a, 0x9a6bff, 0xff5c7a], { horns: 2, wings: 1, tail: 'thin', eyes: 'glow' }, { t: 'strike', name: 'Annihilate', p: 280, r: 1, stun: 1 }],
 ];
@@ -65,7 +65,7 @@ export const STARTERS = ['cindkit', 'sproutle', 'zapkit', 'rivet', 'chillit', 'r
 const SYL = {
   fire: ['Pyr', 'Cind', 'Bla', 'Scor', 'Emb', 'Sear', 'Kil', 'Char'], nature: ['Fern', 'Bri', 'Moss', 'Thist', 'Wil', 'Bur', 'Sap', 'Ivy'],
   volt: ['Zip', 'Amp', 'Jol', 'Arc', 'Fiz', 'Volt', 'Zeph', 'Tes'], steel: ['Fer', 'Bolt', 'Cla', 'Riv', 'Chro', 'Gir', 'Tal', 'Ank'],
-  frost: ['Rim', 'Gla', 'Fro', 'Sle', 'Bor', 'Hail', 'Niv', 'Cry'], arcane: ['Lum', 'Hex', 'Run', 'Myr', 'Sig', 'Aur', 'Ori', 'Zel'],
+  frost: ['Rim', 'Gla', 'Fro', 'Sle', 'Bor', 'Hail', 'Niv', 'Cry'], arcane: ['Lum', 'Vis', 'Cha', 'Myr', 'Sol', 'Aur', 'Ori', 'Zel'],
   void: ['Nul', 'Umb', 'Vex', 'Nox', 'Mur', 'Gri', 'Obs', 'Zil'],
 };
 const MID = ['a', 'i', 'o', 'u', 'e', 'ra', 'li', 'mo', 'ka', 'zu'];
@@ -75,11 +75,11 @@ const END3 = ['arch', 'ragon', 'tyrant', 'lord', 'zilla', 'reign', 'mancer', 'ti
 const PLANS = ['beast', 'bird', 'biped', 'golem', 'ghost', 'bug', 'serpent', 'plant', 'fairy', 'blob'];
 // What an anomaly may know, by class: [the rarity it takes to learn it, the ability]. Rarer anomalies draw from the stronger end.
 const AB_POOL = {
-  bulwark: [[1, () => ({ t: 'slam', name: 'Quake', p: 140, stun: 1.5 })], [2, () => ({ t: 'taunt', name: 'Stand Fast', p: 300, dur: 4, armor: 50 })], [2, () => ({ t: 'ward', name: 'Aegis', p: 240, n: 3 })], [4, () => ({ t: 'nova', name: 'Shockwave', p: 150, r: 2, stun: 1 })]],
+  bulwark: [[1, () => ({ t: 'slam', name: 'Quake', p: 140, stun: 1.5 })], [2, () => ({ t: 'taunt', name: 'Stand Fast', p: 300, dur: 4, armor: 50 })], [2, () => ({ t: 'ward', name: 'Shell Up', p: 240, n: 3 })], [4, () => ({ t: 'nova', name: 'Shockwave', p: 150, r: 2, stun: 1 })]],
   striker: [[1, () => ({ t: 'strike', name: 'Maul', p: 230 })], [1, () => ({ t: 'execute', name: 'Cull', p: 230 })], [2, () => ({ t: 'drain', name: 'Leech Bite', p: 230, heal: 0.8 })], [3, () => ({ t: 'frenzy', name: 'Bloodrush', as: 70, ls: 15, dur: 5 })], [4, () => ({ t: 'strike', name: 'Rend', p: 240, r: 1 })]],
   stalker: [[1, () => ({ t: 'leap', name: 'Ambush', p: 240 })], [1, () => ({ t: 'execute', name: 'Throat Rip', p: 230 })], [3, () => ({ t: 'leap', name: 'Pounce', p: 220, splashStun: 0.75 })]],
-  seer: [[1, () => ({ t: 'bolt', name: 'Wild Bolt', p: 270 })], [2, () => ({ t: 'blast', name: 'Burst', p: 190, r: 1 })], [2, () => ({ t: 'line', name: 'Lance', p: 230 })], [3, () => ({ t: 'chain', name: 'Fork', p: 140, n: 4 })], [3, () => ({ t: 'curse', name: 'Hex', p: 140, vuln: 30, dur: 5 })], [4, () => ({ t: 'meteor', name: 'Starfall', p: 310, r: 1 })]],
-  ranger: [[1, () => ({ t: 'volley', name: 'Scatter', p: 90, n: 3 })], [2, () => ({ t: 'chain', name: 'Ricochet', p: 130, n: 3 })], [2, () => ({ t: 'line', name: 'Piercer', p: 200 })], [3, () => ({ t: 'summon', name: 'Decoy', n: 1, hp: 0.5, ad: 0.6 })], [4, () => ({ t: 'volley', name: 'Barrage', p: 95, n: 5 })]],
+  seer: [[1, () => ({ t: 'bolt', name: 'Glare', p: 270 })], [2, () => ({ t: 'blast', name: 'Outburst', p: 190, r: 1 })], [2, () => ({ t: 'line', name: 'Piercing Cry', p: 230 })], [3, () => ({ t: 'chain', name: 'Forked Tongue', p: 140, n: 4 })], [3, () => ({ t: 'curse', name: 'Evil Eye', p: 140, vuln: 30, dur: 5 })], [4, () => ({ t: 'meteor', name: 'Moonhowl', p: 310, r: 1 })]],
+  ranger: [[1, () => ({ t: 'volley', name: 'Scatter', p: 90, n: 3 })], [2, () => ({ t: 'chain', name: 'Ricochet', p: 130, n: 3 })], [2, () => ({ t: 'line', name: 'Piercer', p: 200 })], [3, () => ({ t: 'summon', name: 'Call Kin', n: 1, hp: 0.5, ad: 0.6 })], [4, () => ({ t: 'volley', name: 'Barrage', p: 95, n: 5 })]],
   mender: [[1, () => ({ t: 'heal', name: 'Soothe', p: 240, n: 1 })], [2, () => ({ t: 'heal', name: 'Chorus', p: 240, n: 2 })], [3, () => ({ t: 'rally', name: 'War Song', as: 40, dur: 5 })], [4, () => ({ t: 'ward', name: 'Veil', p: 170, n: 9 })]],
 };
 const abFor = (r, cls, cost) => { const all = AB_POOL[cls], near = all.filter(a => a[0] <= cost && a[0] >= cost - 2); return r.pick(near.length ? near : all.filter(a => a[0] <= cost))[1](); };

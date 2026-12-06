@@ -1,4 +1,4 @@
-// The battle screen: place your team, watch the fight (and hit the DROP), collect, befriend.
+// The battle screen: choose, arm and place your team, watch the fight (you may mark a target), collect, befriend.
 import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss, toUnits } from './kit.js';
 import { sheet, monCard, itemRow, itemCard, partyScreen, traitCard, WIDE } from './panels.js';
@@ -16,7 +16,7 @@ const BENCH = 9, BZ = cellZ(ROWS - 1) + 1.25, benchPos = i => ({ x: ((i % BENCH)
 const SIDE = 112;                                   // design units each side of the board kept for traits and buttons
 const FIG = { strike: 'stab', bolt: 'one', blast: 'two', nova: 'arp', line: 'fall', chain: 'up', heal: 'up', ward: 'two', rally: 'arp', slam: 'low', leap: 'stab', summon: 'two', drain: 'fall', volley: 'arp', taunt: 'low', frenzy: 'up', curse: 'fall', meteor: 'low', execute: 'stab' };
 const sizeOf = (mon, boss) => (boss ? 1.55 : 1) * (mon.quirks || []).reduce((a, q) => a * ((QUIRKS[q] && QUIRKS[q].scale) || 1), 1);
-const TIPS = ['Three of the same creature merge into a stronger form.', 'Two creatures sharing an element, a class or a tribe wake a trait. Tap a trait to read it.', 'A feral creature has one trait and hits harder for it. A three-trait creature fits almost any team.', 'Bulwarks and Strikers belong in front. Seers, Rangers and Menders behind.', 'Each element is strong against two others. Tap an element chip to see which.', 'Save gold: every 10 you hold pays 1 interest after each win.', 'Held items change everything. EQUIP BEST in the party screen is a fine start.', 'Your level is your team size. Train at camp to field one more creature.', 'Save the DROP for when the fight is close, or use it to end one fast.'];
+const TIPS = ['Three of the same creature merge into a stronger form.', 'Two creatures sharing an element, a class or a tribe wake a trait. Tap a trait to read it.', 'A feral creature has one trait and hits harder for it. A three-trait creature fits almost any team.', 'Bulwarks and Strikers belong in front. Seers, Rangers and Menders behind.', 'Each element is strong against two others. Tap an element chip to see which.', 'Save gold: every 10 you hold pays 1 interest after each win.', 'Held items change everything. EQUIP BEST in the party screen is a fine start.', 'Your level is your team size. Train at camp to field one more creature.', 'Read THEIR PLAN before you place: leapers, lines and blasts all depend on where you stand.', 'An item on the right creature is worth far more than on the wrong one. Its card says who it suits.'];
 
 export class BattleScene extends Phaser.Scene {
   constructor() { super('battle'); }
@@ -42,7 +42,6 @@ export class BattleScene extends Phaser.Scene {
       if (d) { if (!d.moved) monCard(this, d.mon, { run, onChange: () => this.refresh() }); else this.place(d.mon, this.wp(p)); }
       else if (f && Math.hypot(p.x - f.sx, p.y - f.sy) < 12 * this.m.S) monCard(this, f.mon, { foe: foeMul(run, e) });
     });
-    this.input.keyboard?.on('keydown-SPACE', () => this.hitDrop());
     this.scale.on('resize', this.onResize = () => this.build()); this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); G.cond.onTick = null; G.cond.speed = 1; G.cond.state.drop = false; });
   }
   fix() {
@@ -73,7 +72,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- HUD ----------
   build() {
-    clear(this); makeRoot(this); this.hpG = null; this.dropG = null;
+    clear(this); makeRoot(this); this.hpG = null;
     if (this.phase === 'prep') this.prepHud(); else if (this.phase === 'fight') this.fightHud(); else this.showStage();
   }
   traitCol(tr, x, y, activeOnly) {
@@ -116,11 +115,7 @@ export class BattleScene extends Phaser.Scene {
     const m = this.m, r = this.root; this.header();
     this.hpG = this.add.graphics(); r.add(this.hpG);
     this.traitCol(traitsOf(this.run), m.left + 6, m.top + 62, true);
-    // the DROP sits under the right thumb
-    const by = m.UH - m.bot - 34, c = this.add.container(m.UW - m.right - 86, by); r.add(c);
-    this.dropG = this.add.graphics(); c.add(this.dropG); this.dropL = txt(this, c, 0, -1, 'DROP', 22, C.text, 0.5, 0.5, { bold: true });
-    const z = this.add.zone(0, 0, 160, 54); c.add(z); z.setInteractive({ useHandCursor: true }); z.on('pointerdown', () => this.hitDrop());
-    this.dropC = c;
+    const by = m.UH - m.bot - 34;
     const sb = btn(this, r, m.left + 36, by + 6, 56, 40, '×' + (save.opts.speed || 1), () => { save.opts.speed = (save.opts.speed || 1) % 3 + 1; persist(); G.cond.speed = save.opts.speed; sb.setLabel('×' + save.opts.speed); }, { size: 15 });
     this.clock = txt(this, r, m.left + 72, by + 6, '', 11, C.dim, 0, 0.5);
     if (!save.marked) txt(this, r, m.cx, m.UH - m.bot - 10, 'tap a foe to mark it', 10, C.dim);
@@ -131,16 +126,11 @@ export class BattleScene extends Phaser.Scene {
     if (!best) return; b.mark(0, b.focus[0] === best ? null : best); G.audio.sfx('pick'); G.world.ring(best.x, best.z, 1, 0xff3355, 0.3);
     if (!save.marked) { save.marked = true; persist(); toast(this, 'Marked: your team will go for it', C.red, this.m.UH * 0.2); }
   }
-  hitDrop() {
-    const b = this.b; if (!b || this.phase !== 'fight' || this.ended) return;
-    if (b.drop(0)) { G.audio.sfx('drop'); G.world.flash(0xff5ccd, 0.5); G.world.shake(0.6); G.world.haptic(60); G.cond.state.drop = true; }
-    else if (b.dropT[0] <= 0) G.audio.sfx('deny');
-  }
 
   // ---------- the fight ----------
   start() {
     const run = this.run; if (!fielded(run).length) return;
-    keep(run); this.b = makeBattle(run, this.ent); this.vu.clear(); this.byId.clear(); this.phase = 'fight'; this.ended = false;
+    keep(run); this.b = makeBattle(run, this.ent); this.n0 = [0, 1].map(k => this.b.units.filter(u => u.team === k && !u.summoned).length); this.vu.clear(); this.byId.clear(); this.phase = 'fight'; this.ended = false;
     G.cond.speed = save.opts.speed || 1; G.cond.state.prog = 0.6; G.cond.state.kills = 0; G.cond.onTick = () => this.tick();
     G.world.flash(0xffffff, 0.35); this.build(); this.splash('FIGHT!', C.text);
   }
@@ -151,7 +141,9 @@ export class BattleScene extends Phaser.Scene {
   tick() {
     const b = this.b; if (!b || this.ended) return;
     b.tick(); this.drain();
-    const st = G.cond.state, was = st.drop; st.drop = b.dropT[0] > 0; if (was && !st.drop) G.audio.sfx('dropEnd');
+    // the band lets loose for the finale: once either side is down to its last third
+    const st = G.cond.state, left = k => b.units.filter(u => !u.dead && !u.summoned && u.team === k).length, last = k => this.n0[k] > 1 && left(k) <= Math.max(1, Math.ceil(this.n0[k] / 3));
+    if (!st.drop && (last(0) || last(1))) { st.drop = true; G.audio.sfx('drop'); }
     st.prog = Math.min(1, 0.6 + b.t / (TPS * 30) * 0.4);
     if (st.boss) { const boss = b.units.find(u => u.boss); if (boss) st.bossHp = Math.max(0, boss.hp / boss.maxHp); }
     if (b.winner !== null) { this.ended = true; st.drop = false; G.cond.onTick = null; G.cond.speed = 1; G.world.shake(0.5); G.world.flash(b.winner === 0 ? 0xffffff : 0xff5c7a, 0.5); this.splash(b.winner === 0 ? 'VICTORY!' : 'DEFEAT', b.winner === 0 ? C.gold : C.red); this.time.delayedCall(1100, () => this.finish()); }
@@ -180,7 +172,6 @@ export class BattleScene extends Phaser.Scene {
         case 'shot': { const a = U(ev.a), c = U(ev.b); if (a && c) { W.shot(a.x, a.z, c.x, c.z, EC(ev.el), 2 * tl, { big: ev.big, delay: (ev.delay || 0) * tl }); this.snd('eshoot'); } break; }
         case 'beam': W.beam(ev.x1, ev.z1, ev.x2, ev.z2, EC(ev.el), 0.4, 0.32); W.shake(0.2); this.snd('zap'); break;
         case 'coin': W.pop('coin', ev.x, ev.z, 0xffcd75, { size: 0.5, dur: 0.7 }); this.snd('coin'); break;
-        case 'drop': if (ev.team === 1) { W.flash(0xff5c7a, 0.35); this.snd('warn'); } break;
         case 'fx': {
           const c = EC(ev.el), r = ev.r || 1;
           if (ev.k === 'slash') W.pop('slash', ev.x, ev.z, c, { dur: 0.22, y: 0.2, size: 1.5 * r, rise: 0 });
@@ -216,7 +207,7 @@ export class BattleScene extends Phaser.Scene {
         let q = this.vu.get(u.id); if (!q) { q = { x: u.x, z: u.z }; this.vu.set(u.id, q); } q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k;
         v.units.push({ frame: A.mon(u.mon), x: q.x, z: q.z, team: u.team, hp: u.hp / u.maxHp, shield: u.shield / u.maxHp, mana: u.mana / u.st.mana, star: u.star, size: u.scale, flip: u.face, flash: u.flash > 0, lunge: u.lunge, cast: u.castT, stun: u.stunT > 0, burn: u.burnT > 0, chill: u.chillT > 0, boss: u.boss, ghost: u.summoned, dead: u.dead, elem: u.elem, idle: this.ended, shiny: u.mon.shiny });
       }
-      v.drop = b.dropT[0] > 0;
+      v.drop = G.cond.state.drop;
       const fo = b.focus[0]; if (fo && !fo.dead && !this.ended) { const q = this.vu.get(fo.id) || fo; v.mark = { x: q.x, z: q.z, top: 1.5 * fo.scale + 0.9 }; }
       if (this.phase === 'fight') this.fightDraw(b);
     }
@@ -228,11 +219,6 @@ export class BattleScene extends Phaser.Scene {
     const x0 = Math.max(m.left, m.right) + 8, w = m.cx - 14 - x0, y = m.top + 36; g.clear();
     g.fillStyle(0x0d0b1a, 0.85); g.fillRect(x0 - 2, y - 2, w + 4, 12); g.fillRect(m.cx + 12, y - 2, w + 4, 12);
     g.fillStyle(0x6fe07a); g.fillRect(x0 + w * (1 - a / am), y, w * a / am, 8); g.fillStyle(0xff5c7a); g.fillRect(m.cx + 14, y, w * f / fm, 8);
-    // the DROP button: meter, ready pulse, countdown while it runs
-    const dg = this.dropG, on = b.dropT[0] > 0, ready = b.meter >= 1 && !on, W = 160, H = 54, p = G.cond.pulse; dg.clear();
-    box(dg, -W / 2, -H / 2, W, H, 0x1a1830, ready ? 0xffffff : on ? 0xffcd75 : 0x8a3f9a);
-    const frac = on ? b.dropT[0] / (8 * 8) : b.meter; dg.fillStyle(on ? 0xffcd75 : 0xff5ccd, ready ? 0.75 + 0.25 * p : 0.8); dg.fillRect(-W / 2 + 4, -H / 2 + 4, (W - 8) * Math.min(1, frac), H - 8);
-    this.dropL.setText(on ? 'DROPPING!' : ready ? 'DROP!' : 'DROP'); this.dropL.setAlpha(ready || on ? 1 : 0.55); this.dropC.setScale(ready ? 1 + 0.05 * p : 1);
     if (this.clock) { const s = Math.floor(b.t / TPS); this.clock.setText(b.t > TPS * 40 ? 'OVERTIME' : `${s}s`); this.clock.setColor(b.t > TPS * 40 ? C.red : C.dim); }
   }
 

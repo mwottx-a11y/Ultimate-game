@@ -3,7 +3,7 @@
 // who holds what, where they stand), the other two left on AUTO. Reports the win rate of each.
 //   node tools/levers.mjs [situations] [ascension]
 import { playRun } from './bot.mjs';
-import { fielded, foeTeam, foeMul, playerTeam, formationOf, TUNE } from '../src/sim/run.js';
+import { fielded, foeTeam, foeMul, playerTeam, formationOf, reserveOf, TUNE } from '../src/sim/run.js';
 import { getSpecies } from '../src/data/species.js';
 import { Battle } from '../src/sim/battle.js';
 import { COLS, ROWS, HALF } from '../src/data/core.js';
@@ -21,7 +21,7 @@ const R0 = rng(77), sample = R0.shuffle(shots).slice(0, WANT);
 // ---- one fight, played out on several seeds
 function winRate(run, eid, seeds) {
   const e = run.z.ents.find(x => x.id === eid), mine = playerTeam(run), foe = foeTeam(run, e), els = new Set(mine.map(p => getSpecies(p.mon.sp).elem)); let w = 0;
-  for (const s of seeds) { const b = new Battle([mine, foe], { seed: s, relics: run.relics, foeMul: { hp: foeMul(run, e).hp * HARD, ad: foeMul(run, e).ad * HARD }, pure: mine.length >= 3 && els.size === 1 }); let g = 0; while (b.winner === null && g++ < 5000) { b.tick(); if (b.meter >= 1) b.drop(0); } if (b.winner === 0) w++; }
+  for (const s of seeds) { const b = new Battle([mine, foe], { seed: s, relics: run.relics, foeMul: { hp: foeMul(run, e).hp * HARD, ad: foeMul(run, e).ad * HARD }, pure: mine.length >= 3 && els.size === 1, reserve: reserveOf(run) }); let g = 0; while (b.winner === null && g++ < 5000) b.tick(); if (b.winner === 0) w++; }
   return w / seeds.length;
 }
 const SEL = [11, 23, 37, 41, 59], EVAL = [101, 211, 307, 401, 503, 601];

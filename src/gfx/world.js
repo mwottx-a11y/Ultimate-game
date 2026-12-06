@@ -321,7 +321,6 @@ export class World {
     for (const l of v.lands || []) { const c = l.team === 1 ? 0xff3355 : 0x5aa2ff, k = 0.8 + 0.08 * Math.sin(t * 6); A.add('ringthin', l.x, 0.075, l.z, k, k, c, 1.3, t * 2, 1); M.spr('c_stalker', l.x, 0.28 + 0.06 * Math.sin(t * 5), l.z, 0.55, c); }
     if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35); }
     if (v.mark) { const k = 1.5 + 0.12 * Math.sin(t * 8); A.add('ringthin', v.mark.x, 0.07, v.mark.z, k, k, 0xff3355, 1.4, t * 3, 1); A.add('ringthin', v.mark.x, 0.08, v.mark.z, k * 0.7, k * 0.7, 0xffffff, 0.8, -t * 3, 1); M.spr('g_bang', v.mark.x, v.mark.top || 1.9, v.mark.z, 0.8, 0xff3355); }
-    if (v.drop) { A.add('ring', 0, 0.08, 1.5, 9 + v.beat, 9 + v.beat, 0xff5ccd, 0.5, t, 1); }
     this.motes(0, 0, 14, 12, 22);
     this.drawFx(dt); this.finish();
   }

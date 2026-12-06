@@ -1,5 +1,5 @@
 // Quirks (one or two per creature, rolled when you meet it), relics (run-wide, from wardens and shrines),
-// and what Renown buys between expeditions.
+// and what the Tamers' Lodge trades for ribbons between expeditions.
 import { ELEMS, CLASSES, TRIBES, ELEM, CLASS, TRIBE } from './core.js';
 
 // st: stat mods the sim adds up. flag: behaviour the sim checks by name. w: weight when rolling.
@@ -35,36 +35,38 @@ export const RELICS = {
   piggy: { name: 'Hollow Gourd', d: 'Interest can reach 5 gold instead of 3.', icon: 'r_gourd' },
   whistle: { name: 'Bone Whistle', d: '+20% befriending chance.', icon: 'r_whistle' },
   clover: { name: 'Four-leaf Clover', d: 'Loot is much more likely to be rare.', icon: 'r_clover' },
-  metronome: { name: 'Metronome', d: 'The DROP meter fills 40% faster.', icon: 'r_metro' },
-  encore: { name: 'Encore', d: 'DROP lasts 4 beats longer.', icon: 'r_encore' },
+  vanguard: { name: 'Vanguard Stone', d: 'Creatures placed in your front row take 15% less damage.', icon: 'r_van' },
+  perch: { name: 'High Perch', d: 'Creatures placed in your back row deal 18% more damage.', icon: 'r_perch' },
   warhorn: { name: 'War Horn', d: 'Your team opens each battle 35% faster for 4s.', icon: 'r_horn' },
   aegis: { name: 'Aegis Scale', d: 'Your team starts each battle with a 14% shield.', icon: 'r_scale' },
   bloodmoon: { name: 'Blood Moon', d: 'Your team has 9% lifesteal.', icon: 'r_moon' },
-  whetstone: { name: 'Whetstone', d: '+15% Attack for your team.', icon: 'r_stone' },
-  lens: { name: 'Focus Lens', d: '+22 Power for your team.', icon: 'r_lens' },
+  spurs: { name: "Outrider's Spurs", d: 'Creatures placed in the two outermost columns attack 20% faster.', icon: 'r_spurs' },
+  fitted: { name: 'Fitted Tack', d: 'A creature holding two items that both suit its role deals 18% more damage.', icon: 'r_fitted' },
   feather: { name: 'Swift Feather', d: '+12% attack speed for your team.', icon: 'r_feather' },
   rations: { name: 'Iron Rations', d: '+13% health for your team.', icon: 'r_ration' },
-  secondwind: { name: 'Second Wind', d: 'The first ally to fall each battle rises at 50% health.', icon: 'r_wind' },
+  understudy: { name: 'Understudy', d: 'The first ally to fall each battle is replaced by your strongest benched creature, at 70% health.', icon: 'r_under' },
   bounty: { name: 'Bounty Board', d: '+2 gold from rivals and wardens.', icon: 'r_board' },
   scholar: { name: "Scholar's Quill", d: '+1 tamer experience from every battle.', icon: 'r_quill' },
   duet: { name: 'Duet', d: 'Befriend two creatures per wild battle.', icon: 'r_duet' },
   prelude: { name: 'Prelude', d: 'Your team starts every battle with 25 mana.', icon: 'r_note' },
   thrift: { name: 'Haggler\'s Coin', d: 'Camp rerolls cost 1 gold.', icon: 'r_coin' },
-  prism: { name: 'Type Prism', d: 'Type advantage hits 50% harder instead of 25%.', icon: 'r_prism' },
-  glass: { name: 'Glass Cannon', d: 'Your team deals 30% more damage and takes 15% more.', icon: 'r_glass' },
+  prism: { name: 'Type Prism', d: 'Your element advantage hits 80% harder instead of 50%.', icon: 'r_prism' },
+  wildheart: { name: 'Wild Heart', d: 'A creature holding no items gains 25% health and damage.', icon: 'r_wild' },
   rainbow: { name: 'Rainbow Thread', d: '+5% damage for each different element you field.', icon: 'r_rainbow' },
   purist: { name: "Purist's Seal", d: 'If your whole team shares an element: +30% damage and health.', icon: 'r_seal' },
-  catalyst: { name: 'Catalyst', d: 'Your burns, chills and stuns last 50% longer.', icon: 'r_flask' },
+  den: { name: 'Den Stone', d: 'Creatures that start with two or more allies beside them open with a 20% shield.', icon: 'r_den' },
   underdog: { name: 'Underdog', d: 'One-star creatures gain 35% health and Attack.', icon: 'r_pup' },
   nursery: { name: 'Nursery', d: 'Creatures you befriend arrive holding an item.', icon: 'r_egg' },
-  compass: { name: 'Wild Compass', d: 'Every zone has one more anomaly and one more chest.', icon: 'r_compass' },
+  compass: { name: 'Wild Compass', d: 'Every land has one more anomaly and one more chest.', icon: 'r_compass' },
 };
 for (const e of ELEMS) RELICS['ban_' + e] = { name: ELEM[e].name + ' Banner', d: `Your team counts as having 1 more ${ELEM[e].name} creature.`, icon: 'r_banner', tint: ELEM[e].c, emblem: e };
 for (const t of TRIBES) RELICS['ban_' + t] = { name: TRIBE[t].name + ' Banner', d: `Your team counts as having 1 more ${TRIBE[t].name} creature.`, icon: 'r_banner', tint: TRIBE[t].c, emblem: t };
 for (const c of CLASSES) RELICS['ban_' + c] = { name: CLASS[c].name + ' Banner', d: `Your team counts as having 1 more ${CLASS[c].name}.`, icon: 'r_banner', tint: CLASS[c].c, emblem: c };
 export const RELIC_IDS = Object.keys(RELICS);
+// relics that older saves may still hold, and what stands in for them now
+export const RELIC_WAS = { metronome: 'vanguard', encore: 'perch', whetstone: 'spurs', lens: 'fitted', glass: 'wildheart', catalyst: 'den', secondwind: 'understudy' };
 
-// Permanent upgrades. cost(rank) in Renown.
+// Lodge kit: permanent upgrades. cost(rank) in ribbons (save.renown).
 export const META = [
   { id: 'purse', name: 'Travel Purse', d: '+2 starting gold per rank.', max: 5, cost: r => 20 + 20 * r },
   { id: 'hearts', name: 'Stout Heart', d: '+1 max heart per rank.', max: 2, cost: r => 120 + 180 * r },
@@ -76,6 +78,6 @@ export const META = [
   { id: 'bank', name: 'Savings', d: '+1 interest cap per rank.', max: 2, cost: r => 100 + 100 * r },
   { id: 'scout', name: 'Good Omen', d: 'Your first partner is drawn as if one land further on, per rank: rarer, more often.', max: 2, cost: r => 60 + 90 * r },
   { id: 'heirloom', name: 'Heirloom', d: 'Start each expedition with a random relic.', max: 1, cost: () => 400 },
-  { id: 'pedigree', name: 'Pedigree', d: 'Your starter begins with a second quirk.', max: 1, cost: () => 150 },
+  { id: 'pedigree', name: 'Pedigree', d: 'Your first partner begins with a second quirk.', max: 1, cost: () => 150 },
   { id: 'cellar', name: 'Silver Stash', d: '+1 starting Silver Charm per rank.', max: 3, cost: r => 40 + 50 * r },
 ];

@@ -1,5 +1,5 @@
 // The clock. The band and the battle share it: eight sim ticks to a beat, one audio step per beat (two in a
-// DROP, when the wheel of the fight runs double time over a band that holds its tempo).
+// finale, when the fight's steps run double time over a band that holds its tempo).
 const BEAT = 0.42;                                   // seconds per beat at tempo 1.0 (143 BPM)
 
 export class Conductor {

@@ -4,6 +4,7 @@ import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, autoEquip,
 import { Battle, teamTraits, monTraits, monStats, abScale } from '../src/sim/battle.js';
 import { itemFit, makeItem } from '../src/data/items.js';
 import { rng } from '../src/rng.js';
+import { RELICS, RELIC_WAS } from '../src/data/relics.js';
 import { SPECIES_IDS, getSpecies, anomaly, STARTERS } from '../src/data/species.js';
 import { beats, ELEMS, CLASSES, TRIBES, TRAITS, ALL_TRAITS, COLS, ROWS, HALF, COST_MUL, COST_AB } from '../src/data/core.js';
 import { buildMap, findPath, walkable } from '../src/sim/zone.js';
@@ -92,5 +93,22 @@ t('EQUIP BEST gives each creature what its role can use', () => {
   run.bag.push(makeItem(r, { ilvl: 3, base: 'orb', min: 1 }), makeItem(r, { ilvl: 3, base: 'fang', min: 1 })); autoPlace(run); autoEquip(run);
   const seer = run.party.find(m => getSpecies(m.sp).cls === 'seer'); assert(seer.gear.some(it => it && it.base === 'orb'), 'the seer did not get the orb');
   const orb = makeItem(r, { ilvl: 3, base: 'orb' }), fang = makeItem(r, { ilvl: 3, base: 'fang' }); assert(itemFit(orb, 'seer') > itemFit(orb, 'striker') && itemFit(fang, 'striker') > itemFit(fang, 'seer'));
+});
+t('relics pay for where creatures stand, what they hold and who waits on the bench', () => {
+  const r = rng(21), mk = (ids, row, gear) => ids.map((id, i) => ({ mon: { ...makeMon(r, id, { aspect: null, shiny: false, quirks: [] }), gear: gear ? gear(id) : [null, null] }, c: i + 2, r: row }));
+  const foes = () => mk(['magmite', 'cogling'], HALF - 2), unit = (b, sp) => b.units.find(u => u.team === 0 && u.mon.sp === sp);
+  const plain = new Battle([mk(['rivet', 'zapkit', 'snowpup'], HALF), foes()], { seed: 5 });
+  const van = new Battle([mk(['rivet', 'zapkit', 'snowpup'], HALF), foes()], { seed: 5, relics: ['vanguard', 'perch', 'wildheart'] });
+  assert(unit(van, 'rivet').st.dr > unit(plain, 'rivet').st.dr && unit(van, 'rivet').maxHp > unit(plain, 'rivet').maxHp);
+  const back = new Battle([mk(['rivet'], ROWS - 1), foes()], { seed: 5, relics: ['perch', 'vanguard'] }), solo = new Battle([mk(['rivet'], ROWS - 1), foes()], { seed: 5 });
+  assert(unit(back, 'rivet').st.dmgPct > unit(solo, 'rivet').st.dmgPct && unit(back, 'rivet').st.dr === unit(solo, 'rivet').st.dr);
+  const fang = () => [makeItem(r, { ilvl: 2, base: 'fang' }), makeItem(r, { ilvl: 2, base: 'claw' })], orb = () => [makeItem(r, { ilvl: 2, base: 'orb' }), makeItem(r, { ilvl: 2, base: 'bell' })];
+  const fit = new Battle([mk(['rivet'], HALF, fang), foes()], { seed: 5, relics: ['fitted'] }), unfit = new Battle([mk(['rivet'], HALF, orb), foes()], { seed: 5, relics: ['fitted'] });
+  assert(unit(fit, 'rivet').st.dmgPct >= 18 && unit(unfit, 'rivet').st.dmgPct < 18);
+  const den = new Battle([mk(['rivet', 'zapkit', 'snowpup'], HALF), foes()], { seed: 5, relics: ['den'] }); assert(unit(den, 'zapkit').shield > 0 || unit(den, 'rivet').shield > 0 || unit(den, 'snowpup').shield > 0);
+  const sub = makeMon(r, 'icecub', { aspect: null }), b = new Battle([mk(['zapkit'], HALF), mk(['magmite', 'cogling', 'dreglet'], HALF - 1)], { seed: 9, relics: ['understudy'], reserve: sub }); let g = 0; while (b.winner === null && g++ < 6000) b.tick();
+  assert(b.units.some(u => u.team === 0 && u.mon === sub), 'the understudy never came on'); assert.equal(b.units.filter(u => u.team === 0).length, 2);
+  for (const old in RELIC_WAS) { assert(!RELICS[old], old + ' is still a relic'); assert(RELICS[RELIC_WAS[old]], RELIC_WAS[old]); }
+  assert.equal(typeof plain.drop, 'undefined'); assert.equal(plain.meter, undefined);
 });
 console.log(`${n} tests passed`);

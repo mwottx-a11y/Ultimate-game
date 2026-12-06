@@ -32,13 +32,13 @@ export const AFFIXES = [
   ['crit', 6, 12, 'Keen'], ['critDmg', 15, 30, 'Cruel'], ['mana0', 9, 18, 'Eager'], ['ls', 4, 9, 'Thirsting'], ['regen', 0.6, 1.2, 'Mossy'], ['dmgPct', 6, 12, 'Furious'],
   ['dr', 4, 9, 'Stoic'], ['manaGain', 12, 24, 'Lucid'],
 ].map(([k, lo, hi, prefix]) => ({ k, lo, hi, prefix }));
-const RARE_A = ['Grim', 'Dawn', 'Storm', 'Hollow', 'Wild', 'Ember', 'Moon', 'Thorn', 'Star', 'Dusk', 'Iron', 'Rime', 'Echo', 'Gloom', 'Sun', 'Tide'];
+const RARE_A = ['Grim', 'Dawn', 'Storm', 'Hollow', 'Wild', 'Ember', 'Moon', 'Thorn', 'Star', 'Dusk', 'Iron', 'Rime', 'Mist', 'Gloom', 'Sun', 'Tide'];
 const RARE_B = ['Howl', 'Song', 'Bite', 'Whisper', 'Roar', 'Pulse', 'Verse', 'Hymn', 'Call', 'Chord', 'Refrain', 'Knell', 'Chant', 'Beat', 'Drone', 'Trill'];
-const MATS = ['Worn', 'Wild', 'Honed', 'Runed', 'Gilded', 'Astral', 'Primal', 'Mythic', 'Eternal'];
+const MATS = ['Worn', 'Wild', 'Honed', 'Carved', 'Gilded', 'Astral', 'Primal', 'Mythic', 'Eternal'];
 
 // Legendary powers. Emblems (one per element and class) are added below.
 export const POWERS = {
-  echo: { name: 'Echo Chamber', d: 'Abilities cast a second time at half strength.' },
+  echo: { name: "Mimic's Tongue", d: 'Its ability is used a second time at half strength.' },
   phoenix: { name: 'Phoenix Plume', d: 'Once per battle, rises again at 40% health.' },
   overture: { name: 'Overture', d: 'Starts every battle with full mana.' },
   splash: { name: 'Tidal Fang', d: 'Attacks splash 35% damage onto foes beside the target.' },
