@@ -69,6 +69,15 @@ function befriend(run, res, collect) {
 }
 function camp(run, collect) {
   if (!run.z.shop) rollShop(run);
+  // collect = 2: roll for them. Before anything else is bought, new stock is called for (up to eight times a visit, while
+  // six gold are left) and every copy of the two species the tamer holds most of is taken.
+  if (collect >= 2) {
+    const tgt = () => Object.entries(run.party.reduce((a, m) => { if (m.star < 3) a[m.sp] = (a[m.sp] || 0) + [0, 1, 3][m.star]; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+    for (let k = 0; k < 9; k++) {
+      const T = tgt(); run.z.shop.mons.forEach((m, i) => { if (m && T.includes(m.sp) && run.gold >= monPrice(m) && makeRoom(run, m)) shop.mon(run, i); });
+      if (k === 8 || run.gold < 6 + 2 || !shop.reroll(run)) break;
+    }
+  }
   for (let pass = 0; pass < 3; pass++) {
     const s = run.z.shop;
     s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (collect && owned(run, m) && run.gold >= monPrice(m)) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });

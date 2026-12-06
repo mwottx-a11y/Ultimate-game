@@ -212,9 +212,16 @@ The autopilot here forges; the game's AUTO button does not (it places the team a
 exists), so pressing AUTO and nothing else does worse than the middle row.
 
 An expedition hands out about 29 components (4 in the first land, 6 in each later one), which is 13 or 14
-finished items by the last Warden for a team of eight with sixteen paws. The plain bots never raise a
-three-star. One that befriends and buys another of what it already owns before anything new (`COLLECT=1`)
-has one in about a third to a half of the expeditions that reach the last land, and wins no more often for it.
+finished items by the last Warden for a team of eight with sixteen paws.
+
+How hard a three-star is depends entirely on whether the camp's stock is rolled for it. The plain bots look at
+whatever stock is up, almost never pay for new stock before they are level 8, and never raise a three-star.
+One that prefers another of what it already owns (`COLLECT=1`) raises about 0.6 by the last land and wins no
+more often. One that also rolls the stock for its two commonest species before buying levels (`COLLECT=2`)
+has its first three-star in the second land, more than three by the fifth, and wins about 20% of expeditions
+against the plain autopilot's 11 to 16% on the same seeds. At 2 gold a roll, with four creatures shown each
+time and no limit on stock, rolling is the strongest thing a tamer can do with gold, and three stars are not
+yet scarce for anyone who does it.
 
 `tools/levers.mjs` isolates each decision. It takes 120 fights from bot expeditions, scales each enemy until
 AUTO wins half of them, then changes one decision and leaves the other two on AUTO:
