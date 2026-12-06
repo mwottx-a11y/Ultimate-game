@@ -1,6 +1,6 @@
 // The texture atlas, drawn in code at boot and shared by three.js and Phaser. Creatures are added on demand
 // (a new aspect, a shiny, an anomaly), so the atlas grows as you explore; `atlas.version` ticks when it does.
-import { Px, mixCol } from './pixel.js';
+import { Px, mixCol, zig } from './pixel.js';
 import { drawCreature } from './creature.js';
 import { getSpecies } from '../data/species.js';
 import { ELEMS, ELEM, CLASSES } from '../data/core.js';
@@ -21,26 +21,39 @@ function person(kind, pal) {
   g.set(cx - 1.5, 7, 5); g.set(cx + 1.5, 7, 5);
   g.next();
   if (kind === 0) { dome(3.6, 3.4, 5.6, 5.3, 1); g.line(cx - 3.3, 5.3, cx + 4.6, 5.3, 2, 0.9); }                                      // a peaked cap
-  else if (kind === 1) { g.fill(cx - 3.6, 2, cx + 3.6, 6.4, 1, (x, y) => ((x - cx) / 3.6) ** 2 + ((y - 5.8) / 3.5) ** 2 <= 1 && y < 5.2 + 0.55 * Math.sin(x * 2.6)); g.ell(cx + 2.4, 3.9, 0.2, 0.2, 2); }   // a fringe and a ribbon
+  else if (kind === 1) { g.fill(cx - 3.6, 2, cx + 3.6, 6.4, 1, (x, y) => ((x - cx) / 3.6) ** 2 + ((y - 5.8) / 3.5) ** 2 <= 1 && y < 5.2 + 0.55 * zig(x * 2.6)); g.ell(cx + 2.4, 3.9, 0.2, 0.2, 2); }   // a fringe and a ribbon
   else if (kind === 2) { dome(2.9, 3.4, 5.2, 4.9, 1); g.ell(cx, 5.1, 4.6, 0.25, 2); }                                                 // a wide-brimmed hat
   else { g.fill(cx - 3.7, 2, cx + 3.7, 6.2, 1, (x, y) => ((x - cx) / 3.7) ** 2 + ((y - 6) / 3.7) ** 2 <= 1 && y < 4.6 + 0.9 * Math.abs(x - cx) * 0.5); g.ell(cx - 2.6, 5.3, 0.2, 0.2, 2); }
   return g.render([pal.h, pal.H, pal.R, 0xf2c9a0, 0x566c86]);
 }
-// Glyphs are authored as 7x7 bitmaps and drawn smooth: each lit cell is blurred a little (a Gaussian, exactly
-// integrated over the cell) and the sum is cut just under one half, which rounds corners, straightens
-// staircases into strokes and joins cells that touch at a corner.
-const erf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x < 0 ? -y : y; };
+// Glyphs are authored as 7x7 bitmaps and drawn as hard-edged shapes: every outside corner loses a small straight
+// cut, cells that touch only at a corner are bridged, and the two are sized so that a staircase of cells comes
+// out as one straight slanted stroke. Inside corners stay square.
 function glyph(rows, K = 8) {
-  const h = rows.length, w = rows[0].length, OS = 3, F = K * OS, W = w * K, H = h * K, data = new Uint8ClampedArray(W * H * 4), sg = 0.38 * Math.SQRT2;
-  const wt = n => { const out = []; for (let p = 0; p < n * F; p++) { const l = (p + 0.5) / F, a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = 0.5 * (erf((i + 1 - l) / sg) - erf((i - l) / sg)); out.push(a); } return out; };
-  const wx = wt(w), wy = wt(h), lit = rows.map(r => [...r].map(c => (c !== '.' ? 1 : 0)));
+  const h = rows.length, w = rows[0].length, OS = 4, W = w * K, H = h * K, data = new Uint8ClampedArray(W * H * 4), CUT = 0.3, JOIN = 1 - CUT;
+  const lit = (i, j) => i >= 0 && j >= 0 && i < w && j < h && rows[j][i] !== '.';
+  const inside = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, on = lit(i, j);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const d = (sx < 0 ? u : 1 - u) + (sy < 0 ? v : 1 - v), a = lit(i + sx, j), b = lit(i, j + sy);
+      if (on) { if (!a && !b && !lit(i + sx, j + sy) && d < CUT) return false; } else if (a && b && !lit(i + sx, j + sy) && d < JOIN) return true;
+    }
+    return on;
+  };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let n = 0;
-    for (let sy = 0; sy < OS; sy++) for (let sx = 0; sx < OS; sx++) { const ax = wx[x * OS + sx], ay = wy[y * OS + sy]; let f = 0; for (let j = 0; j < h; j++) { if (ay[j] < 0.002) continue; let r = 0; for (let i = 0; i < w; i++) if (lit[j][i]) r += ax[i]; f += r * ay[j]; } if (f >= 0.47) n++; }
+    let n = 0; for (let sy = 0; sy < OS; sy++) for (let sx = 0; sx < OS; sx++) if (inside((x + (sx + 0.5) / OS) / K, (y + (sy + 0.5) / OS) / K)) n++;
     const q = (y * W + x) * 4; data[q] = data[q + 1] = data[q + 2] = 255; data[q + 3] = 255 * n / (OS * OS);
   }
   return { w: W, h: H, data, s: K };
 }
+// a glyph given as a polygon (points in 0..1) instead of a bitmap, for shapes a 7x7 grid cannot hold: the star
+function polyGlyph(pts, K = 8, n = 7) {
+  const W = n * K, OS = 4, data = new Uint8ClampedArray(W * W * 4);
+  const inside = (x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { let m = 0; for (let sy = 0; sy < OS; sy++) for (let sx = 0; sx < OS; sx++) if (inside((x + (sx + 0.5) / OS) / W, (y + (sy + 0.5) / OS) / W)) m++; const q = (y * W + x) * 4; data[q] = data[q + 1] = data[q + 2] = 255; data[q + 3] = 255 * m / (OS * OS); }
+  return { w: W, h: W, data, s: K };
+}
+const STAR = Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.22 : 0.52; return [0.5 + Math.cos(a) * r, 0.53 + Math.sin(a) * r]; });
 // 7x7 glyphs, white, tinted where they are used
 const G = {
   flame: ['...w...', '..ww...', '..www.w', '.wwwwww', 'www.www', 'ww...ww', '.wwwww.'], leaf: ['....www', '..wwwww', '.ww.www', '.w.wwww', 'w.wwww.', 'wwwww..', 'w......'],
@@ -81,14 +94,14 @@ const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001
 
 // ---------- scenery, all through the same rasteriser as the creatures ----------
 function scenery() {
-  const out = {}, P = (w, h, k = 4) => new Px(w + 2, h + 2, k), prop = (w, h) => P(w, h, 5);
-  // foliage: short arcs, lighter than the canopy, scattered so the crown reads as clumps of leaves
-  const leafy = (g, mat, keep = 0.55) => g.over(1, (xi, yi, x, y) => { const row = Math.floor(y / 3.1), u = x + (row % 2) * 2.1, cell = Math.floor(u / 4.2), h = Math.sin(cell * 12.9898 + row * 78.233) * 43758.5453, fx = u - (cell + 0.5) * 4.2, fy = y - row * 3.1 - 1.9; return h - Math.floor(h) < keep && fy < 0.2 && Math.abs(Math.hypot(fx, fy * 1.15) - 1.45) < 0.3 ? mat : 0; });
+  const out = {}, P = (w, h, k = 6) => new Px(w + 2, h + 2, k), prop = (w, h) => P(w, h, 6);
+  // foliage: short chevrons, lighter than the canopy, scattered so the crown reads as clumps of leaves
+  const leafy = (g, mat, keep = 0.55) => g.over(1, (xi, yi, x, y) => { const row = Math.floor(y / 3.1), u = x + (row % 2) * 2.1, cell = Math.floor(u / 4.2), h = Math.sin(cell * 12.9898 + row * 78.233) * 43758.5453, fx = u - (cell + 0.5) * 4.2, fy = y - row * 3.1 - 1.9; return h - Math.floor(h) < keep && fy < 0.2 && Math.abs(fx) < 1.7 && Math.abs(fy + 1.3 - 0.85 * Math.abs(fx)) < 0.26 ? mat : 0; });
   { const g = P(22, 28); g.rect(10, 20, 4, 8, 2); g.next().ell(11.5, 14, 9.5, 8, 1); g.next().ell(7, 9, 6, 5.5, 1); g.next().ell(15.5, 8, 6, 5.5, 1); g.next().ell(11, 5, 5, 4, 1); leafy(g, 3, 0.34); out.tree = g.render([0x3f8f3f, 0x7a5230, 0x5cab4e]); }
   { const g = P(20, 26); g.rect(9, 19, 4, 7, 2); g.next().ell(10.5, 12, 9, 8.5, 1); g.next().ell(10.5, 6.5, 6.5, 5.5, 1); leafy(g, 3, 0.3); out.tree2 = g.render([0x2f7f4a, 0x6a4a2a, 0x479a5c]); }
-  { const g = P(18, 30); g.rect(8, 24, 3, 6, 2); for (let i = 0; i < 4; i++) g.next().tri(9.5, 1 + i * 5.5, 2 - i * 0.2 + 2, 10 + i * 5.5, 17 + i * 0.2 - 2, 10 + i * 5.5, 1); g.over(1, (xi, yi, x, y) => { const v = (((y - 1) % 5.5) + 5.5) % 5.5; return v > 3.3 + 0.5 * Math.sin(x * 1.9) && v < 5 && Math.abs(x - 9.5) > 1.2 && y > 5 ? 3 : 0; }); out.pine = g.render([0x2a6a6a, 0x5a4030, 0xf4fbff]); }
+  { const g = P(18, 30); g.rect(8, 24, 3, 6, 2); for (let i = 0; i < 4; i++) g.next().tri(9.5, 1 + i * 5.5, 2 - i * 0.2 + 2, 10 + i * 5.5, 17 + i * 0.2 - 2, 10 + i * 5.5, 1); g.over(1, (xi, yi, x, y) => { const v = (((y - 1) % 5.5) + 5.5) % 5.5; return v > 3.3 + 0.5 * zig(x * 1.9) && v < 5 && Math.abs(x - 9.5) > 1.2 && y > 5 ? 3 : 0; }); out.pine = g.render([0x2a6a6a, 0x5a4030, 0xf4fbff]); }
   { const g = P(20, 28); g.line(10, 27, 10, 9, 1, 3); g.line(10, 18, 3, 9, 1, 1.6); g.line(10, 15, 17, 6, 1, 1.6); g.line(10, 10, 6, 2, 1, 1.4); g.line(10, 10, 14, 1, 1, 1.4); g.line(4, 11, 1, 6, 1); g.line(16, 8, 19, 9, 1); for (const [x, y] of [[3, 8], [17, 5], [14, 1]]) g.ell(x, y, 0.1, 0.1, 6); out.deadtree = g.render([0x3a2a2a, 0x5a3a30, 0xff7a3d], { glow: 0xffb04d }); }
-  { const g = P(16, 30); g.tri(8, 0, 2, 29, 14, 29, 1); g.next().tri(4, 12, 0, 29, 8, 29, 1); g.next().tri(12, 16, 9, 29, 16, 29, 1); g.over(1, (xi, yi, x, y) => ((((y + 0.5 * Math.sin(x * 0.8)) % 5) + 5) % 5 < 0.6 ? 2 : 0)); g.over(1, (x, y) => ((x * 3 + y) % 23 === 0 ? 6 : 0), true); out.spire = g.render([0xa88a5a, 0x7a6040, 0xffe14d], { glow: 0xfff7a8 }); }
+  { const g = P(16, 30); g.tri(8, 0, 2, 29, 14, 29, 1); g.next().tri(4, 12, 0, 29, 8, 29, 1); g.next().tri(12, 16, 9, 29, 16, 29, 1); g.over(1, (xi, yi, x, y) => ((((y + 0.5 * zig(x * 0.8)) % 5) + 5) % 5 < 0.6 ? 2 : 0)); g.over(1, (x, y) => ((x * 3 + y) % 23 === 0 ? 6 : 0), true); out.spire = g.render([0xa88a5a, 0x7a6040, 0xffe14d], { glow: 0xfff7a8 }); }
   { const g = P(20, 28); g.tri(10, 0, 5, 27, 15, 27, 1); g.next().tri(4, 10, 0, 27, 8, 27, 1); g.next().tri(16, 8, 12, 27, 20, 27, 1); g.over(1, (xi, yi, x, y) => ((((x + y * 2) % 7) + 7) % 7 < 0.7 ? 3 : 0)); g.over(1, (x, y) => ((x * 5 + y * 3) % 29 === 0 ? 6 : 0), true); out.crystaltree = g.render([0x7a4dd0, 0x4a2a8a, 0xff8ad8], { glow: 0xffd0ff }); }
   const rock = (c, glow) => { const g = P(14, 10); g.ell(6.5, 6, 6.5, 4, 1); g.next().ell(9, 4.5, 4, 3.5, 1); g.over(1, (x, y) => ((x * 3 + y * 7) % 13 === 0 ? (glow ? 6 : 2) : 0), true); return g.render(c, { glow }); };
   out.rock = rock([0x8a8f9a, 0x6a6f7a, 0xb0b6c0]); out.basalt = rock([0x4a3a3a, 0xff7a3d, 0x6a5050], 0xff9a4d); out.icerock = rock([0xb8e0f8, 0x8ac0e8, 0xffffff]); out.crystal = rock([0x9a6bff, 0x6a3ad0, 0xffc8ff], 0xffd0ff);
@@ -125,24 +138,25 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
   atlas.put = put;
   const sc = scenery(); for (const k in sc) put(k, sc[k]);
   for (let i = 0; i < PEOPLE_N; i++) PEOPLE_PAL.forEach((pal, j) => put(`npc${i}_${j}`, person(i, pal)));
-  for (const k in G) put('g_' + k, glyph(G[k]));
+  for (const k in G) put('g_' + k, k === 'star' ? polyGlyph(STAR) : glyph(G[k]));
   for (const k in ICON) if (!frames[k]) frames[k] = frames['g_' + ICON[k]];
   // damage digits: real type, white with a dark edge, tinted where they are used
   DIGITS.forEach((bits, d) => {
     if (!font || !ctx.fillText) { put('d' + d, glyph([0, 1, 2, 3, 4].map(r => bits.slice(r * 3, r * 3 + 3).replace(/1/g, 'w').replace(/0/g, '.')), 12)); return; }
-    const f = alloc('d' + d, 46, 64, 8); ctx.save(); ctx.font = `900 54px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; ctx.lineWidth = 9; ctx.strokeStyle = '#14101f'; ctx.fillStyle = '#ffffff';
+    const f = alloc('d' + d, 46, 64, 8); ctx.save(); ctx.font = `bold 54px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'miter'; ctx.miterLimit = 3; ctx.lineWidth = 8; ctx.strokeStyle = '#14101f'; ctx.fillStyle = '#ffffff';
     ctx.strokeText(String(d), f.x + 23, f.y + 51); ctx.fillText(String(d), f.x + 23, f.y + 51); ctx.restore(); atlas.version++;
   });
   // fx shapes: white, alpha-shaped, with soft edges. `was` is the size in art units. fn gets (d, u, v, px): distance from
   // the centre, position (the frame spans -1..1) and the width of a texel
   const shape = (name, n, was, fn, col = [255, 255, 255]) => { const data = new Uint8ClampedArray(n * n * 4), px = 2 / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1, a = Math.max(0, Math.min(1, fn(Math.hypot(u, v), u, v, px))), i = (y * n + x) * 4; data[i] = col[0]; data[i + 1] = col[1]; data[i + 2] = col[2]; data[i + 3] = Math.round(a * 255); } put(name, { w: n, h: n, data, s: n / was }); };
   const hexd = (u, v) => Math.max(Math.abs(u), Math.abs(u) * 0.5 + Math.abs(v) * 0.866), cl = v => Math.max(0, Math.min(1, v));
+  const octd = (u, v) => Math.max(Math.abs(u), Math.abs(v), (Math.abs(u) + Math.abs(v)) * 0.7071);     // rings and discs are eight-sided: nothing here is round
   const under = (v, e, px) => cl((e - v) / px + 0.5), band = (v, a, b, px) => Math.min(under(v, b, px), 1 - under(v, a, px));   // 1 below an edge / between two, one texel of fade
   shape('glow', 96, 24, d => Math.pow(Math.max(0, 1 - d), 1.6));
-  shape('orb', 48, 12, (d, u, v, px) => Math.max(under(d, 0.55, px), 0.45 * under(d, 0.95, px)));
-  shape('ring', 256, 64, (d, u, v, px) => Math.max(band(d, 0.86, 0.98, px), 0.1 * d * under(d, 0.86, px)));
-  shape('ringthin', 256, 64, (d, u, v, px) => band(d, 0.925, 0.985, px));
-  shape('disc', 128, 32, (d, u, v, px) => under(d, 0.96, px));
+  shape('orb', 48, 12, (d, u, v, px) => { const o = Math.abs(u) + Math.abs(v); return Math.max(under(o, 0.6, px), 0.45 * under(o, 0.98, px)); });
+  shape('ring', 256, 64, (d, u, v, px) => { const o = octd(u, v); return Math.max(band(o, 0.86, 0.98, px), 0.1 * o * under(o, 0.86, px)); });
+  shape('ringthin', 256, 64, (d, u, v, px) => band(octd(u, v), 0.925, 0.985, px));
+  shape('disc', 128, 32, (d, u, v, px) => under(octd(u, v), 0.96, px));
   shape('px', 4, 4, () => 1);
   shape('soft', 32, 8, d => Math.max(0, 1 - d * d));
   shape('shadow', 64, 16, d => 0.42 * cl((1 - d) * 2.2), [8, 4, 20]);
@@ -156,7 +170,9 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
   cx = 2; cy += rowH + 2; rowH = 0; dyn = { y: cy };
   atlas.monKey = (spId, star, aspect, shiny) => `mon:${spId}:${star}:${aspect || ''}:${shiny ? 1 : 0}`;
   atlas.mon = m => atlas.monSp(m.sp, m.star, m.aspect, m.shiny);
-  atlas.monSp = (spId, star, aspect, shiny) => { const k = atlas.monKey(spId, star, aspect, shiny); if (!frames[k]) put(k, drawCreature(getSpecies(spId), star, { aspect, shiny })); return k; };
+  // every creature frame is made here: from finished art where a form has some (see art.js), drawn otherwise
+  atlas.art = {};
+  atlas.monSp = (spId, star, aspect, shiny) => { const k = atlas.monKey(spId, star, aspect, shiny); if (!frames[k]) { const art = atlas.art[`${spId}:${star}`]; put(k, art ? art(aspect, shiny) : drawCreature(getSpecies(spId), star, { aspect, shiny })); } return k; };
   return atlas;
 }
 export const ELEM_ICON = Object.fromEntries(ELEMS.map(e => [e, ELEM[e].icon]));

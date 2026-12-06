@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { ELEM, TRAIT, RARITY_C } from '../data/core.js';
 import { getSpecies, spName } from '../data/species.js';
 export const G = { world: null, audio: null, atlas: null, game: null, cond: null, run: null };
-export const FONT = 'Nunito, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+export const FONT = '"Chakra Petch", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 export const hexs = n => '#' + n.toString(16).padStart(6, '0');
 export const C = { ink: 0x0d0b1a, panel: 0x1a1830, panel2: 0x262245, line: 0x4a4670, hi: 0x8a7fd0, text: '#f4f4f4', dim: '#a39cc4', gold: '#ffcd75', pink: '#ff5ccd', red: '#ff5c7a', green: '#a7f070', cyan: '#73eff6' };
 
@@ -23,19 +23,21 @@ export const toUnits = (scene, sx, sy) => ({ x: sx * (scene.scale.width / window
 export const toCss = (scene, px, py) => ({ x: px / (scene.scale.width / window.innerWidth), y: py / (scene.scale.height / window.innerHeight) });
 
 export function txt(scene, parent, x, y, str, size = 14, color = C.text, ox = 0.5, oy = 0.5, o = {}) {
-  // drawn at the canvas's real resolution (the root container is scaled by S), with a soft dark halo so it reads over the world
+  // drawn at the canvas's real resolution (the root container is scaled by S), with a hard dark drop so it reads over the world
   const S = scene.m.S, big = size >= 24; size = Math.max(10, size);       // nothing smaller than this is readable on a phone
   const t = scene.add.text(x, y, str, { fontFamily: FONT, fontSize: size + 'px', color, fontStyle: o.bold ? 'bold' : '', align: o.align || (ox === 0 ? 'left' : ox === 1 ? 'right' : 'center'), wordWrap: o.wrap ? { width: o.wrap } : undefined, resolution: Math.min(4, Math.max(1, S)), lineSpacing: o.lh || 0, padding: { x: 2, y: 2 },
-    shadow: o.shadow === false ? undefined : { offsetX: 0, offsetY: big ? 2 : 1, color: 'rgba(8,6,20,0.9)', blur: big ? 5 : 2.5, fill: true } }).setOrigin(ox, oy);
+    shadow: o.shadow === false ? undefined : { offsetX: big ? 2 : 1, offsetY: big ? 2 : 1, color: 'rgba(8,6,20,0.95)', blur: 0, fill: true } }).setOrigin(ox, oy);
   if (parent) parent.add(t); return t;
 }
 // An atlas image, sized in art units: scale 2 draws a 7-unit glyph 14 design units wide whatever resolution the
   // atlas holds it at. Use this (never scene.add.image) for anything from the atlas; i.u converts a scale.
 export function img(scene, parent, x, y, frame, scale = 2, tint) { const f = G.atlas.frames[frame], i = scene.add.image(x, y, 'atlas', frame); i.u = 1 / ((f && f.s) || 1); i.setScale(scale * i.u); if (tint !== undefined) i.setTint(tint); if (parent) parent.add(i); return i; }
-export function box(g, x, y, w, h, fill, border, a = 1) {
-  const r = Math.min(5, w / 2, h / 2);
-  if (border !== undefined) { g.fillStyle(border, a); g.fillRoundedRect(x, y, w, h, r); g.fillStyle(fill, a); g.fillRoundedRect(x + 1.5, y + 1.5, w - 3, h - 3, Math.max(1, r - 1.5)); }
-  else { g.fillStyle(fill, a); g.fillRoundedRect(x, y, w, h, r); }
+// A flat plate with two opposite corners cut off (top left, bottom right). Nothing in the UI is rounded.
+const plate = (g, x, y, w, h, c) => g.fillPoints([{ x: x + c, y }, { x: x + w, y }, { x: x + w, y: y + h - c }, { x: x + w - c, y: y + h }, { x, y: y + h }, { x, y: y + c }], true);
+export function box(g, x, y, w, h, fill, border, a = 1, cut) {
+  const c = cut ?? Math.max(0, Math.min(7, w * 0.3, h * 0.3)), t = 1.5;
+  if (border !== undefined) { g.fillStyle(border, a); plate(g, x, y, w, h, c); g.fillStyle(fill, a); plate(g, x + t, y + t, w - 2 * t, h - 2 * t, Math.max(0, c - t * 0.6)); }
+  else { g.fillStyle(fill, a); plate(g, x, y, w, h, c); }
 }
 export function panel(scene, parent, x, y, w, h, fill = C.panel, border = C.line, a = 1) { const g = scene.add.graphics(); box(g, x - w / 2, y - h / 2, w, h, fill, border, a); if (parent) parent.add(g); return g; }
 // Generic tappable. cb fires on release inside. o.drag: don't fire if the finger moved (lists).
@@ -53,12 +55,12 @@ export function tap(scene, obj, w, h, cb, o = {}) {
 export function btn(scene, parent, x, y, w, h, label, cb, o = {}) {
   const c = scene.add.container(x, y), g = scene.add.graphics();
   const fill = o.fill === undefined ? C.panel2 : o.fill, border = o.border === undefined ? C.hi : o.border;
-  g.fillStyle(C.ink, 0.7); g.fillRoundedRect(-w / 2 + 1, -h / 2 + 2.5, w - 1, h, Math.min(5, h / 2));
+  // flat, cut-cornered, with one slanted facet across it: lit like the creatures, not raised like a sticker
   box(g, -w / 2, -h / 2, w, h, fill, border);
-  g.fillStyle(0xffffff, 0.07); g.fillRoundedRect(-w / 2 + 2.5, -h / 2 + 2.5, w - 5, Math.max(2, h * 0.36), Math.min(3.5, h * 0.18));
+  const k = Math.min(w * 0.5, h * 0.9); g.fillStyle(0xffffff, 0.055); g.fillPoints([{ x: -w / 2 + 2, y: h / 2 - 2 }, { x: -w / 2 + 2, y: -h / 2 + 8 }, { x: -w / 2 + 8, y: -h / 2 + 2 }, { x: w * 0.12 + k * 0.5, y: -h / 2 + 2 }, { x: w * 0.12 - k * 0.5, y: h / 2 - 2 }], true);
   c.add(g);
   if (o.icon) { const ic = img(scene, c, label ? -w / 2 + 12 : 0, 0, o.icon, o.iconScale || 2, o.iconTint); ic.setOrigin(0.5); }
-  c.label = txt(scene, c, o.icon && label ? 8 : 0, -1, label, o.size || 14, o.color || C.text, 0.5, 0.5, { bold: o.bold !== false });
+  c.label = txt(scene, c, o.icon && label ? 8 : 0, 0, label, o.size || 14, o.color || C.text, 0.5, 0.5, { bold: o.bold !== false });
   if (parent) parent.add(c);
   tap(scene, c, w, h, p => { if (c.disabled) { G.audio.sfx('deny'); return; } G.audio.sfx(o.sfx || 'ui'); cb(p); }, o);
   c.setDisabled = d => { c.disabled = d; c.setAlpha(d ? 0.45 : 1); return c; };

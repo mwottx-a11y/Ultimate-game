@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { T, BIOMES } from '../sim/zone.js';
 import { ELEM, COLS, ROWS, HALF, cellX, cellZ, HEX_W } from '../data/core.js';
 
-const TAU = Math.PI * 2, PPU = 12;
+const TAU = Math.PI * 2, PPU = 12, SUN = 0.42, SLAB = 0.34;      // SUN: which way shadows fall on the ground (radians from +x toward the camera); SLAB: how tall the battle board stands
 const hash = (x, z, s = 0) => { const n = Math.sin(x * 127.1 + z * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); };
 
 const SPRITE_VS = `
@@ -19,7 +19,8 @@ varying vec2 vUv; varying vec4 vCol; varying float vD;
 void main(){
   vUv = iUV.xy + uv * iUV.zw; vCol = iCol;
   vec2 p = position.xy; vec3 wp;
-  if (iSR.w > 0.5) { vec2 q = vec2(p.x, p.y - 0.5) * iSR.xy; float c = cos(iSR.z), s = sin(iSR.z); q = vec2(q.x*c - q.y*s, q.x*s + q.y*c); wp = iPos + vec3(q.x, 0.0, q.y); }
+  if (iSR.w > 1.5) { wp = iPos + vec3(p.x * iSR.x + p.y * iSR.y * cos(iSR.z), 0.0, p.y * iSR.y * sin(iSR.z)); }
+  else if (iSR.w > 0.5) { vec2 q = vec2(p.x, p.y - 0.5) * iSR.xy; float c = cos(iSR.z), s = sin(iSR.z); q = vec2(q.x*c - q.y*s, q.x*s + q.y*c); wp = iPos + vec3(q.x, 0.0, q.y); }
   else { vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); wp = iPos + right * p.x * iSR.x + up * p.y * iSR.y; }
   vD = length(iPos.xz - uCenter.xz);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -56,7 +57,8 @@ class Batch {
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 3 : solid ? 2 : 1; this.geo = g;
   }
   begin() { this.n = 0; }
-  // billboard anchored at its feet (x, y, z); w < 0 flips. flat = 1 lays the quad on the ground, centred, turned by rot.
+  // billboard anchored at its feet (x, y, z); w < 0 flips. flat = 1 lays the quad on the ground, centred, turned by rot;
+  // flat = 2 lays it on the ground from its feet, leaning the way rot points: a cast shadow.
   add(frame, x, y, z, w, h, col = 0xffffff, a = 0, rot = 0, flat = 0) {
     const f = this.frames[frame]; if (!f || this.n >= this.cap) return;
     const i = this.n++, S = this.as;
@@ -66,11 +68,40 @@ class Batch {
   }
   // a standing sprite at its natural size: PPU art units to a world unit, whatever resolution the frame was drawn at
   spr(frame, x, y, z, scale = 1, col = 0xffffff, a = 0, flip = 1, sy = 1) { const f = this.frames[frame]; if (f) { const k = scale / (PPU * f.s); this.add(frame, x, y, z, f.w * k * flip, f.h * k * sy, col, a); } }
+  // the shadow a standing sprite throws: its own outline, laid along the ground away from the lamp
+  shade(frame, x, z, scale = 1, flip = 1, len = 0.62, y = 0.022) { const f = this.frames[frame]; if (f) { const k = scale / (PPU * f.s); this.add(frame, x, y, z, f.w * k * flip, f.h * k * len, 0x05030c, 0.5, SUN, 2); } }
   end() { this.geo.instanceCount = this.n; this.aPos.needsUpdate = this.aSR.needsUpdate = this.aUV.needsUpdate = this.aCol.needsUpdate = true; }
 }
 
-// The ground: tile types come from a data texture; the four tiles round each point are blended and the blend
-// is cut with a little noise, so roads, grass and water meet in curves rather than squares.
+// Six-sided blocks with flat-lit faces: the battle board and the bench are built from these, so they have real sides.
+class Prisms {
+  constructor(cap) {
+    this.cap = cap; this.n = 0; const pos = [], nor = [], edge = [], g = new THREE.InstancedBufferGeometry();
+    const V = k => { const a = Math.PI / 2 + k * Math.PI / 3; return [Math.cos(a), Math.sin(a)]; }, put = (x, y, z, nx, ny, nz, e) => { pos.push(x, y, z); nor.push(nx, ny, nz); edge.push(e); };
+    for (let k = 0; k < 6; k++) {
+      const [ax, az] = V(k), [bx, bz] = V(k + 1), nx = (ax + bx) / 1.7320508, nz = (az + bz) / 1.7320508;
+      put(0, 0, 0, 0, 1, 0, 1); put(bx, 0, bz, 0, 1, 0, 0); put(ax, 0, az, 0, 1, 0, 0);                                                   // the top
+      put(ax, 0, az, nx, 0, nz, 1); put(bx, 0, bz, nx, 0, nz, 1); put(bx, -1, bz, nx, 0, nz, 1); put(ax, 0, az, nx, 0, nz, 1); put(bx, -1, bz, nx, 0, nz, 1); put(ax, -1, az, nx, 0, nz, 1);   // a side
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aE', new THREE.Float32BufferAttribute(edge, 1));
+    const mk = (name, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
+    this.aPos = mk('iPos', 3); this.aCol = mk('iCol', 3); this.aSH = mk('iSH', 2);
+    this.uniforms = { uFog: { value: new THREE.Color() }, uCenter: { value: new THREE.Vector3() }, uFogR: { value: new THREE.Vector2(12, 20) } };
+    const m = new THREE.ShaderMaterial({ uniforms: this.uniforms, side: THREE.DoubleSide,
+      vertexShader: `attribute vec3 iPos; attribute vec3 iCol; attribute vec2 iSH; attribute float aE; uniform vec3 uCenter; varying vec3 vCol; varying float vD, vE;
+        void main(){ vec3 wp = vec3(position.x * iSH.x, position.y * iSH.y, position.z * iSH.x) + iPos; float l = max(0.0, dot(normal, normalize(vec3(-0.5, 0.78, 0.38)))); vCol = iCol * (normal.y > 0.5 ? 1.0 : 0.3 + 0.62 * l); vE = aE; vD = length(wp.xz - uCenter.xz); gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0); }`,
+      fragmentShader: `uniform vec3 uFog; uniform vec2 uFogR; varying vec3 vCol; varying float vD, vE; void main(){ vec3 c = vCol * (vE < 0.09 ? 1.45 : 1.0); gl_FragColor = vec4(mix(c, uFog, smoothstep(uFogR.x, uFogR.y, vD)), 1.0); }` });
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 0; this.geo = g;
+  }
+  begin() { this.n = 0; }
+  // a block whose top face is centred on (x, y, z): r is the distance from the centre to a flat side, h its height
+  add(x, y, z, r, h, col) { if (this.n >= this.cap) return; const i = this.n++; this.aPos.array.set([x, y, z], i * 3); this.aCol.array.set([((col >> 16) & 255) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255], i * 3); this.aSH.array.set([r / 0.8660254, h], i * 2); }
+  end() { this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0; this.aPos.needsUpdate = this.aCol.needsUpdate = this.aSH.needsUpdate = true; }
+}
+
+// The ground: tile types come from a data texture; the four tiles round each point are blended and the blend is
+// cut hard, so roads, grass and water meet along clean lines rather than squares. The whole is shaded as a
+// field of flat triangles (one tone each), which gives it the same faceted, lit look as everything standing on it.
 const GROUND_FS = `
 precision highp float;
 uniform sampler2D uMap; uniform vec2 uSize; uniform vec3 uG1, uG2, uPath, uTall, uWater, uFloor, uFog, uAcc, uCenter; uniform float uTime, uBeat, uFlat, uLava; uniform vec2 uFogR;
@@ -78,14 +109,17 @@ varying vec3 vW;
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
 float tileAt(vec2 t){ if (t.x < 0.0 || t.y < 0.0 || t.x >= uSize.x || t.y >= uSize.y) return 3.0; return floor(texture2D(uMap, (t + 0.5) / uSize).r * 255.0 + 0.5); }
-float peb(vec2 g, float thr){ vec2 c = floor(g), f = fract(g) - 0.5; float h = h21(c); f += (vec2(h21(c + 3.1), h21(c + 7.7)) - 0.5) * 0.3; return step(thr, h) * smoothstep(0.4, 0.26, length(f)); }
+float peb(vec2 g, float thr){ vec2 c = floor(g), f = fract(g) - 0.5; float h = h21(c); f += (vec2(h21(c + 3.1), h21(c + 7.7)) - 0.5) * 0.3; return step(thr, h) * step(abs(f.x) + abs(f.y), 0.36); }
+// a field of triangles: xy = the middle of the triangle the point lies in, z = a number of its own
+vec3 tri(vec2 p){ vec2 s = vec2(p.x - p.y * 0.57735, p.y * 1.1547), i = floor(s), f = fract(s); float up = step(1.0, f.x + f.y); vec2 c = i + (1.0 + up) / 3.0; return vec3(c.x + c.y * 0.5, c.y * 0.866, h21(i * 2.0 + up + 0.37)); }
 float is(float t, float k){ return step(k - 0.5, t) * step(t, k + 0.5); }
 void main(){
   vec2 w = vW.xz, b = floor(w), f = fract(w);
-  float n1 = vn(w * 1.3), n2 = vn(w * 5.0 + 7.0), n3 = vn(w * 19.0 + 3.0);
-  // grass: two greens in broad drifts, a fine grain, and the odd lighter blade
-  vec3 col = mix(uG1, uG2, smoothstep(0.3, 0.7, n1)) * (0.93 + 0.14 * n3);
-  col *= 1.0 + 0.1 * peb(w * vec2(26.0, 9.0), 0.88);
+  vec3 T1 = tri(w * 1.15), T2 = tri(w * 3.1 + 5.0);
+  float n1 = vn(T1.xy / 1.15 * 1.3), n2 = T2.z, n3 = T1.z;
+  // grass: two greens in broad drifts, laid as flat facets, each catching the light a little differently
+  vec3 col = mix(uG1, uG2, smoothstep(0.3, 0.7, n1)) * (0.88 + 0.24 * n3);
+  col *= 1.0 + 0.12 * peb(w * vec2(26.0, 9.0), 0.9);
   if (uFlat < 0.5) {
     float t00 = tileAt(b), t10 = tileAt(b + vec2(1.0, 0.0)), t01 = tileAt(b + vec2(0.0, 1.0)), t11 = tileAt(b + vec2(1.0, 1.0));
     vec4 k = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
@@ -93,19 +127,19 @@ void main(){
     float tall = dot(k, vec4(is(t00, 2.0), is(t10, 2.0), is(t01, 2.0), is(t11, 2.0)));
     float water = dot(k, vec4(is(t00, 4.0), is(t10, 4.0), is(t01, 4.0), is(t11, 4.0)));
     float wood = dot(k, vec4(is(t00, 3.0) + is(t00, 5.0), is(t10, 3.0) + is(t10, 5.0), is(t01, 3.0) + is(t01, 5.0), is(t11, 3.0) + is(t11, 5.0)));
-    float wob = (n2 - 0.5) * 0.24 + (n3 - 0.5) * 0.08;
-    float mTall = smoothstep(0.42, 0.58, tall + wob), mPath = smoothstep(0.46, 0.54, path + wob), mWood = smoothstep(0.42, 0.58, wood + wob), mWater = smoothstep(0.47, 0.53, water + wob * 0.5);
+    float wob = (n2 - 0.5) * 0.2;
+    float mTall = smoothstep(0.49, 0.51, tall + wob), mPath = smoothstep(0.49, 0.51, path + wob), mWood = smoothstep(0.48, 0.52, wood + wob), mWater = smoothstep(0.49, 0.51, water + wob * 0.5);
     vec3 tallC = uTall * (0.8 + 0.22 * n2) * (0.9 + 0.22 * smoothstep(0.35, 0.65, fract(w.x * 6.0 + n2 * 3.0 + w.y * 1.5)));
     col = mix(col, tallC, mTall);
     vec3 pathC = uPath * (0.9 + 0.16 * n2) * (1.0 - 0.14 * peb(w * 9.0, 0.82)) * (1.0 + 0.1 * peb(w * 15.0 + 5.0, 0.88));
-    col *= 1.0 - 0.16 * (smoothstep(0.36, 0.5, path + wob) - mPath);          // a worn edge where the road begins
+    col *= 1.0 - 0.2 * (step(0.4, path + wob) - mPath);                     // a worn edge where the road begins
     col = mix(col, pathC, mPath);
-    col *= 1.0 - 0.3 * (smoothstep(0.26, 0.5, wood + wob) - mWood);           // shade under the trees' eaves
+    col *= 1.0 - 0.26 * (step(0.3, wood + wob) - mWood);                    // shade under the trees' eaves
     col = mix(col, uFloor * (0.76 + 0.3 * n1) * (0.92 + 0.14 * n3), mWood);
     float wv = sin(w.x * 5.0 + uTime * 1.6 + w.y * 2.2 + n2 * 4.0) * 0.5 + 0.5;
     vec3 waterC = uWater * (0.88 + 0.22 * smoothstep(0.78, 0.96, wv));
     if (uLava > 0.5) waterC = uWater * (0.8 + 0.6 * smoothstep(0.5, 0.9, wv)) + vec3(0.3, 0.1, 0.0) * uBeat;
-    float shore = smoothstep(0.34, 0.47, water + wob * 0.5) - mWater;
+    float shore = step(0.4, water + wob * 0.5) - mWater;
     col = mix(col, mix(vec3(1.0), uWater * 1.6, uLava), 0.4 * shore);
     col = mix(col, waterC, mWater);
   }
@@ -137,12 +171,12 @@ export class World {
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setPixelRatio(1);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(36, 1, 1, 200);
     const tex = this.tex = new THREE.CanvasTexture(atlas.canvas); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.premultiplyAlpha = true; tex.colorSpace = THREE.NoColorSpace; this.texV = atlas.version;
-    this.main = new Batch(2600, tex, 0, atlas.frames, atlas.size); this.add = new Batch(2200, tex, 1, atlas.frames, atlas.size); this.dec = new Batch(900, tex, 2, atlas.frames, atlas.size);
+    this.main = new Batch(2600, tex, 0, atlas.frames, atlas.size); this.add = new Batch(2200, tex, 1, atlas.frames, atlas.size); this.dec = new Batch(2600, tex, 2, atlas.frames, atlas.size); this.blocks = new Prisms(120);
     const C = () => ({ value: new THREE.Color() });
     this.gu = { uMap: { value: null }, uSize: { value: new THREE.Vector2(1, 1) }, uG1: C(), uG2: C(), uPath: C(), uTall: C(), uWater: C(), uFloor: C(), uFog: C(), uAcc: C(), uCenter: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBeat: { value: 0 }, uFlat: { value: 0 }, uLava: { value: 0 }, uFogR: { value: new THREE.Vector2(12, 20) } };
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: this.gu, vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: GROUND_FS }));
     this.ground.frustumCulled = false;
-    this.scene.add(this.ground, this.dec.mesh, this.main.mesh, this.add.mesh);
+    this.scene.add(this.ground, this.blocks.mesh, this.dec.mesh, this.main.mesh, this.add.mesh);
     const gl = r.getContext();
     this.direct = !(r.capabilities.isWebGL2 !== false && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')));
     this.composer = new EffectComposer(r); this.composer.addPass(new RenderPass(this.scene, this.cam));
@@ -156,7 +190,7 @@ export class World {
   setBiome(id) {
     const b = this.B = BIOMES[id] || BIOMES.meadow, u = this.gu; this.biomeId = id;
     u.uG1.value.set(b.g1); u.uG2.value.set(b.g2); u.uPath.value.set(b.path); u.uTall.value.set(b.tall); u.uWater.value.set(b.water); u.uFloor.value.set(b.floor); u.uFog.value.set(b.fog); u.uAcc.value.set(b.acc); u.uLava.value = b.lava ? 1 : 0;
-    for (const q of [this.main, this.add, this.dec]) q.uniforms.uFog.value.set(b.fog); this.scene.background = new THREE.Color(b.fog);
+    for (const q of [this.main, this.add, this.dec, this.blocks]) q.uniforms.uFog.value.set(b.fog); this.scene.background = new THREE.Color(b.fog);
   }
   setMap(map) {
     if (this.mapTex) this.mapTex.dispose();
@@ -171,7 +205,7 @@ export class World {
     const iw = Math.max(2, Math.round(w * k)), ih = Math.max(2, Math.round(h * k)); this.res = k;
     this.renderer.setSize(iw, ih, false); this.composer.setSize(iw, ih); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.vw = w; this.vh = h;
   }
-  fog(a, b) { this.gu.uFogR.value.set(a, b); for (const q of [this.main, this.add, this.dec]) q.uniforms.uFogR.value.set(a, b); }
+  fog(a, b) { this.gu.uFogR.value.set(a, b); for (const q of [this.main, this.add, this.dec, this.blocks]) q.uniforms.uFogR.value.set(a, b); }
   // screen (css px) <-> world
   project(x, y, z) { const v = this.v3.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.vw, y: (-v.y * 0.5 + 0.5) * this.vh }; }
   unproject(sx, sy) { const v = new THREE.Vector2(sx / this.vw * 2 - 1, -(sy / this.vh) * 2 + 1); this.ray.setFromCamera(v, this.cam); const o = this.ray.ray.origin, d = this.ray.ray.direction, k = -o.y / d.y; return { x: o.x + d.x * k, z: o.z + d.z * k }; }
@@ -196,12 +230,12 @@ export class World {
     const sx = (Math.random() - 0.5) * sh * 0.5, sz = (Math.random() - 0.5) * sh * 0.5;
     this.cam.position.set(this.camPos.x + sx, dist * Math.sin(tilt), this.camPos.z + dist * Math.cos(tilt) + sz); this.cam.lookAt(this.camPos.x + sx, 0, this.camPos.z + sz); this.cam.updateMatrixWorld();
     const u = this.gu; u.uCenter.value.copy(this.camPos); u.uTime.value = this.t; u.uBeat.value = beat;
-    for (const q of [this.main, this.add, this.dec]) q.uniforms.uCenter.value.copy(this.camPos);
+    for (const q of [this.main, this.add, this.dec, this.blocks]) q.uniforms.uCenter.value.copy(this.camPos);
     this.final.uniforms.uFlash.value.set(this.flashC.r, this.flashC.g, this.flashC.b, this.flashA);
     this.final.uniforms.uDrop.value += ((drop ? 1 : 0) - this.final.uniforms.uDrop.value) * Math.min(1, dt * 6);
     if (dt > 0) { this.slow = (this.slow || 0) * 0.98 + (dt > 0.034 ? 0.02 : 0); if (this.slow > 0.7 && this.t > 8 && !this.autoLow) { this.autoLow = true; this.resize(); } }
     this.bloom.enabled = !!this.opts.bloom && !this.autoLow; this.bloom.strength = 0.4 + beat * 0.08 + (drop ? 0.25 : 0);
-    this.main.begin(); this.add.begin(); this.dec.begin();
+    this.main.begin(); this.add.begin(); this.dec.begin(); this.blocks.begin(); this.ground.position.y = 0;
   }
   drawFx(dt) {
     const A = this.add, M = this.main;
@@ -229,14 +263,17 @@ export class World {
       for (let k = 0; k < s.length; k++) M.add('d' + s[k], n.x + (k - (s.length - 1) / 2) * w * 0.66, y, n.z + 0.3 + k * 0.001, w, sc, n.color);
     }
   }
-  finish() { this.main.end(); this.add.end(); this.dec.end(); if (this.direct) this.renderer.render(this.scene, this.cam); else this.composer.render(); }
+  finish() { this.main.end(); this.add.end(); this.dec.end(); this.blocks.end(); if (this.direct) this.renderer.render(this.scene, this.cam); else this.composer.render(); }
   motes(cx, cz, spanX, spanZ, n) { const A = this.add, b = this.B; for (let k = 0; k < n; k++) { const hx = hash(k, 1), hz = hash(k, 2), ph = (this.t * (0.08 + hx * 0.12) + hz) % 1; A.add('soft', cx + (hx - 0.5) * spanX + Math.sin(this.t * 0.7 + k) * 0.6, ph * 3.5, cz + (hz - 0.5) * spanZ, 0.13, 0.13, b.mote, Math.sin(ph * Math.PI) * 0.7); } }
   camDist(halfW, halfH) { const t = Math.tan(this.cam.fov * Math.PI / 360); return Math.max(halfW / (t * this.cam.aspect), halfH / t); }
-  // a creature sprite, standing: shared by every view
+  // anything that stands on the ground (a tree, a person, a chest): the sprite, and the shadow it throws
+  stand(frame, x, y, z, scale = 1, col = 0xffffff, a = 0, flip = 1, sy = 1) { const g = this.base || 0; this.dec.shade(frame, x + y * 0.5, z + y * 0.22, scale, flip, 0.62, g + 0.022); this.main.spr(frame, x, g + y, z, scale, col, a, flip, sy); }
+  // A creature, standing: shared by every view. This is the one place creatures are drawn into the world, so it is
+  // where a modelled creature (a mesh, or frames rendered from one) would take over from the drawn sprite.
   mon(frame, x, y, z, size, o = {}) {
     const f = this.frames[frame]; if (!f) return 0;
     const sc = size * 12 / 16, fly = f.fly ? 0.18 + 0.07 * Math.sin(this.t * 3 + x * 2) : 0, bob = o.bob ?? 0, sy = o.sy ?? 1, fw = f.w / (PPU * f.s) * sc, h = f.h / (PPU * f.s) * sc;
-    this.dec.add('shadow', x, 0.02, z + 0.04, fw * 0.95 * (1 - fly), fw * 0.42, 0xffffff, 0, 0, 1);
+    const lift = fly + bob + y; this.dec.shade(frame, x + lift * 0.5, z + lift * 0.22, sc, o.flip ?? 1, o.shade ?? 0.62);
     this.main.spr(frame, x, y + fly + bob, z, sc, o.col ?? 0xffffff, o.flash ?? 0, o.flip ?? 1, sy);
     return h * sy + fly + bob + y;
   }
@@ -255,13 +292,13 @@ export class World {
       if (tt === T.TREE) {
         // trees standing just south of open ground are kept low, so they never hide who walks there
         const big = hash(x, y, 5), front = at(x, y - 1) < T.TREE || at(x, y - 1) === T.FLOWER, front2 = !front && (at(x, y - 2) < T.TREE || at(x, y - 2) === T.FLOWER);
-        if (front && h < 0.35) { M.spr(b.rock, x + (h - 0.2) * 0.6, 0, y + 0.1, 0.7 + big * 0.2, 0xffffff, 0, big > 0.5 ? 1 : -1); continue; }
+        if (front && h < 0.35) { this.stand(b.rock, x + (h - 0.2) * 0.6, 0, y + 0.1, 0.7 + big * 0.2, 0xffffff, 0, big > 0.5 ? 1 : -1); continue; }
         const sc = (front ? 0.46 : front2 ? 0.6 : 0.72) + big * 0.2, name = b.tree === 'tree' && h > 0.55 ? 'tree2' : b.tree;
-        M.spr(name, x + (h - 0.5) * 0.5, 0, y + (big - 0.5) * 0.4, sc, 0xffffff, 0, h > 0.5 ? 1 : -1);
+        this.stand(name, x + (h - 0.5) * 0.5, 0, y + (big - 0.5) * 0.4, sc, 0xffffff, 0, h > 0.5 ? 1 : -1);
       }
-      else if (tt === T.ROCK) M.spr(b.rock, x, 0, y + 0.2, 0.8 + h * 0.25, 0xffffff, 0, h > 0.5 ? 1 : -1);
+      else if (tt === T.ROCK) this.stand(b.rock, x, 0, y + 0.2, 0.8 + h * 0.25, 0xffffff, 0, h > 0.5 ? 1 : -1);
       else if (tt === T.TALL) { const sw = 1 + 0.06 * Math.sin(t * 2.2 + x * 1.7 + y), near = Math.abs(x - s.px) < 0.8 && Math.abs(y - s.py) < 0.8 ? 0.85 + 0.15 * Math.sin(t * 18) : 1; M.spr(h > 0.5 ? 'tuft' : 'tuft2', x - 0.22, 0, y - 0.15, 0.8, tallC, 0, 1, sw * near); M.spr(h > 0.5 ? 'tuft2' : 'tuft', x + 0.24, 0, y + 0.3, 0.8, tallC, 0, -1, sw); }
-      else if (tt === T.FLOWER) M.spr('flower' + Math.floor(h * 3), x + (h - 0.5) * 0.4, 0, y + 0.1, 1);
+      else if (tt === T.FLOWER) this.stand('flower' + Math.floor(h * 3), x + (h - 0.5) * 0.4, 0, y + 0.1, 1);
     }
     // where you tapped
     if (s.target) { A.add('ringthin', s.target.x, 0.06, s.target.y, 0.7 + 0.1 * s.beat, 0.7 + 0.1 * s.beat, 0xffffff, 0.8, t * 2, 1); }
@@ -276,21 +313,20 @@ export class World {
         if (e.near) M.spr('g_bang', ex, 1.5 + 0.1 * Math.sin(t * 8), ey, 0.9, 0xffe14d);
         if (e.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1; A.add('spark', ex + Math.cos(a) * 0.45, 0.6 + 0.3 * Math.sin(a * 1.7), ey + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
       } else if (e.kind === 'rival') {
-        this.dec.add('shadow', ex, 0.02, ey + 0.04, 0.9, 0.4, 0xffffff, 0, 0, 1); M.spr(`npc${e.look % 4}_${1 + (e.look % 6)}`, ex, e.done ? 0 : 0.03 * Math.sin(t * 3 + e.id), ey, 1, 0xffffff, e.done ? -0.7 : 0, 1);
+        this.stand(`npc${e.look % 4}_${1 + (e.look % 6)}`, ex, e.done ? 0 : 0.03 * Math.sin(t * 3 + e.id), ey, 1, 0xffffff, e.done ? -0.7 : 0, 1);
         if (!e.done) { M.spr('g_bang', ex, 1.55 + (e.alert ? 0.2 * Math.abs(Math.sin(t * 12)) : 0.06 * Math.sin(t * 4)), ey, e.alert ? 1.2 : 0.8, 0xff5c7a); A.add('glow', ex, 0.05, ey, 2, 2, 0xff5c7a, 0.2 + 0.1 * s.beat, 0, 1); }
-      } else if (e.kind === 'chest') { M.spr(e.done ? 'chest_open' : 'chest', ex, 0, ey, 1); if (!e.done) { A.add('glow', ex, -0.2, ey, 2.2, 2.2, 0xffcd75, 0.4 + 0.2 * Math.sin(t * 5)); A.add('ringthin', ex, 0.06, ey, 1.5, 1.5, 0xffcd75, 0.6, t, 1); } }
-      else if (e.kind === 'camp') { M.spr('tent', ex, 0, ey - 0.3, 1.0); M.spr('fire', ex + 1.2, 0, ey + 0.5, 1 + 0.08 * Math.sin(t * 14), 0xffffff, 0, 1, 1 + 0.12 * Math.sin(t * 17)); A.add('glow', ex + 1.2, -0.3, ey + 0.5, 3 + 0.3 * Math.sin(t * 11), 3 + 0.3 * Math.sin(t * 11), 0xff9a4d, 0.55); if (Math.random() < 0.2) this.parts.push({ x: ex + 1.2, y: 0.6, z: ey + 0.5, vx: (Math.random() - 0.5) * 0.4, vy: 1.4, vz: 0, life: 0.6, max: 0.6, color: 0xffb04d, size: 0.1, grav: 0 }); }
-      else if (e.kind === 'shrine') { M.spr('shrine', ex, 0, ey, 1.1, 0xffffff, e.done ? -0.6 : 0); if (!e.done) { A.add('glow', ex, 0.2, ey, 2.6, 3.4, 0x9af4ff, 0.4 + 0.2 * s.beat); A.add('ringthin', ex, 0.06, ey, 1.8 + 0.2 * s.beat, 1.8 + 0.2 * s.beat, 0x9af4ff, 0.7, -t, 1); } }
+      } else if (e.kind === 'chest') { this.stand(e.done ? 'chest_open' : 'chest', ex, 0, ey, 1); if (!e.done) { A.add('glow', ex, -0.2, ey, 2.2, 2.2, 0xffcd75, 0.4 + 0.2 * Math.sin(t * 5)); A.add('ringthin', ex, 0.06, ey, 1.5, 1.5, 0xffcd75, 0.6, t, 1); } }
+      else if (e.kind === 'camp') { this.stand('tent', ex, 0, ey - 0.3, 1.0); M.spr('fire', ex + 1.2, 0, ey + 0.5, 1 + 0.08 * Math.sin(t * 14), 0xffffff, 0, 1, 1 + 0.12 * Math.sin(t * 17)); A.add('glow', ex + 1.2, -0.3, ey + 0.5, 3 + 0.3 * Math.sin(t * 11), 3 + 0.3 * Math.sin(t * 11), 0xff9a4d, 0.55); if (Math.random() < 0.2) this.parts.push({ x: ex + 1.2, y: 0.6, z: ey + 0.5, vx: (Math.random() - 0.5) * 0.4, vy: 1.4, vz: 0, life: 0.6, max: 0.6, color: 0xffb04d, size: 0.1, grav: 0 }); }
+      else if (e.kind === 'shrine') { this.stand('shrine', ex, 0, ey, 1.1, 0xffffff, e.done ? -0.6 : 0); if (!e.done) { A.add('glow', ex, 0.2, ey, 2.6, 3.4, 0x9af4ff, 0.4 + 0.2 * s.beat); A.add('ringthin', ex, 0.06, ey, 1.8 + 0.2 * s.beat, 1.8 + 0.2 * s.beat, 0x9af4ff, 0.7, -t, 1); } }
       else if (e.kind === 'warden') {
-        M.spr('gate', ex, 0, ey - 0.6, 1.25);
+        this.stand('gate', ex, 0, ey - 0.6, 1.25);
         if (e.done) { for (let k = 0; k < 3; k++) A.add('ring', ex, 0.5 + k * 0.5, ey - 0.55, 1.5 - k * 0.3, 1.5 - k * 0.3, b.acc, 0.9, t * (2 + k), 0); A.add('glow', ex, 0, ey - 0.5, 3.4, 4.4, b.acc, 0.7 + 0.2 * s.beat); }
-        else { this.dec.add('shadow', ex, 0.02, ey + 0.44, 1.0, 0.42, 0xffffff, 0, 0, 1); M.spr('npc2_6', ex, 0, ey + 0.4, 1.15); A.add('glow', ex, 0, ey + 0.4, 2.6, 2.6, 0xffd24d, 0.3 + 0.15 * s.beat, 0, 1); if (e.frame) this.mon(e.frame, ex + 1.1, 0, ey + 0.5, 1.2, { bob: Math.abs(Math.sin(t * 3)) * 0.06 }); }
+        else { this.stand('npc2_6', ex, 0, ey + 0.4, 1.15); A.add('glow', ex, 0, ey + 0.4, 2.6, 2.6, 0xffd24d, 0.3 + 0.15 * s.beat, 0, 1); if (e.frame) this.mon(e.frame, ex + 1.1, 0, ey + 0.5, 1.2, { bob: Math.abs(Math.sin(t * 3)) * 0.06 }); }
       }
     }
     // your partner trots behind you
     const f = s.follower; if (f && f.frame) this.mon(f.frame, f.x, 0, f.y, 0.9, { bob: f.moving ? Math.abs(Math.sin(t * 12)) * 0.12 : 0, flip: f.flip });
-    this.dec.add('shadow', s.px, 0.02, s.py + 0.04, 0.9, 0.4, 0xffffff, 0, 0, 1);
-    M.spr(`npc0_${s.look || 0}`, s.px, s.moving ? Math.abs(Math.sin(t * 13)) * 0.1 : 0, s.py, 1, 0xffffff, 0, s.face || 1, 1 + 0.03 * Math.sin(t * (s.moving ? 13 : 3)));
+    this.stand(`npc0_${s.look || 0}`, s.px, s.moving ? Math.abs(Math.sin(t * 13)) * 0.1 : 0, s.py, 1, 0xffffff, 0, s.face || 1, 1 + 0.03 * Math.sin(t * (s.moving ? 13 : 3)));
     A.add('glow', s.px, 0.05, s.py, 2.6, 2.6, b.acc, 0.12 + 0.08 * s.beat, 0, 1);
     this.motes(cx, cz, 18, 20, 30);
     this.drawFx(dt); this.finish();
@@ -304,22 +340,22 @@ export class World {
   drawBattle(v, dt) {
     const snap = this.mode !== 'battle'; this.mode = 'battle'; this.gu.uFlat.value = 1; this.final.uniforms.uVig.value = 0.7;
     const c = this.boardCam(v.side, v.bench && v.benchN > 9 && v.bench.length > 9 ? 2 : 1); this.fog(11, 18);
-    this.begin(dt, 0, c.cz, c.dist, c.tilt, v.beat, v.drop, snap);
+    this.begin(dt, 0, c.cz, c.dist, c.tilt, v.beat, v.drop, snap); this.ground.position.y = -SLAB;
     const M = this.main, A = this.add, b = this.B, t = this.t, hexS = HEX_W * 0.95 / 0.8;
     // the board
     for (let r = 0; r < ROWS; r++) for (let cc = 0; cc < COLS; cc++) {
       const x = cellX(cc, r), z = cellZ(r), mine = r >= HALF, hov = v.hover && v.hover[0] === cc && v.hover[1] === r;
       const base = mine ? 0x24384a : 0x4a2a36, alt = (cc + r) % 2 ? 0.92 : 1.06, col = new THREE.Color(base).multiplyScalar(alt * (hov ? 1.9 : 1) * (v.cells === 'mine' && mine ? 1.35 : 1)).getHex();
-      this.dec.add('hexfill', x, 0.03, z, hexS, hexS, col, 0, 0, 1);
+      this.blocks.add(x, 0, z, HEX_W * 0.475, SLAB, col);
       A.add('hexline', x, 0.05, z, hexS, hexS, mine ? 0x5aa2ff : 0xff6b8a, (hov ? 1.2 : 0.16) + 0.07 * v.beat + (v.cells === 'mine' && mine ? 0.3 : 0), 0, 1);
     }
     // scenery ring so the board sits somewhere
-    for (let k = 0; k < 30; k++) { const a = k / 30 * TAU, rr = 6.2 + hash(k, 9) * 2.5, x = Math.cos(a) * rr * 0.8, z = Math.sin(a) * rr * 1.15 - 0.3; if (z > 2.5 && Math.abs(x) < 4.6) continue; const h = hash(k, 4); M.spr(h > 0.8 ? b.rock : b.tree === 'tree' && h > 0.4 ? 'tree2' : b.tree, x, 0, z, 0.7 + h * 0.3, 0xffffff, 0, h > 0.5 ? 1 : -1); }
+    for (let k = 0; k < 30; k++) { const a = k / 30 * TAU, rr = 6.2 + hash(k, 9) * 2.5, x = Math.cos(a) * rr * 0.8, z = Math.sin(a) * rr * 1.15 - 0.3; if (z > 2.5 && Math.abs(x) < 4.6) continue; const h = hash(k, 4); this.base = -SLAB; this.stand(h > 0.8 ? b.rock : b.tree === 'tree' && h > 0.4 ? 'tree2' : b.tree, x, 0, z, 0.7 + h * 0.3, 0xffffff, 0, h > 0.5 ? 1 : -1); this.base = 0; }
     // bench strip
-    if (v.bench) { for (let i = 0; i < v.benchN; i++) { const q = v.benchPos(i); this.dec.add('disc', q.x, 0.03, q.z, 0.74, 0.5, i < v.bench.length ? 0x2a3650 : 0x1c2433, 0, 0, 1); } for (const u of v.bench) if (!u.hidden) this.mon(u.frame, u.x, 0, u.z, u.size * 1.0, { bob: 0 }); }
+    if (v.bench) { for (let i = 0; i < v.benchN; i++) { const q = v.benchPos(i); this.blocks.add(q.x, 0, q.z, 0.38, SLAB, i < v.bench.length ? 0x34425e : 0x222b3c); } for (const u of v.bench) if (!u.hidden) this.mon(u.frame, u.x, 0, u.z, u.size * 1.0, { bob: 0, shade: 0.3 }); }
     for (const u of v.units) this.unit(u, v);
     for (const l of v.lands || []) { const c = l.team === 1 ? 0xff3355 : 0x5aa2ff, k = 0.8 + 0.08 * Math.sin(t * 6); A.add('ringthin', l.x, 0.075, l.z, k, k, c, 1.3, t * 2, 1); M.spr('c_stalker', l.x, 0.28 + 0.06 * Math.sin(t * 5), l.z, 0.55, c); }
-    if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35); }
+    if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35, { shade: 0.42 }); }
     if (v.mark) { const k = 1.5 + 0.12 * Math.sin(t * 8); A.add('ringthin', v.mark.x, 0.07, v.mark.z, k, k, 0xff3355, 1.4, t * 3, 1); A.add('ringthin', v.mark.x, 0.08, v.mark.z, k * 0.7, k * 0.7, 0xffffff, 0.8, -t * 3, 1); M.spr('g_bang', v.mark.x, v.mark.top || 1.9, v.mark.z, 0.8, 0xff3355); }
     this.motes(0, 0, 14, 12, 22);
     this.drawFx(dt); this.finish();
@@ -331,7 +367,7 @@ export class World {
     let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0;
     if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
     A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
-    const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { col, flash: u.flash ? 0.45 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
+    const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { shade: 0.42, col, flash: u.flash ? 0.45 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
     if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.7);
     if (u.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1 + u.x; A.add('spark', u.x + Math.cos(a) * 0.42 * size, 0.5 + 0.35 * Math.sin(a * 1.7) + 0.3 * size, u.z + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
     if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, top + 0.05, u.z + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
@@ -358,8 +394,8 @@ export class World {
     const t = this.t, beat = Math.pow(1 - (t * 2) % 1, 3); this.fog(7, 13);
     const land = this.cam.aspect > 1; this.begin(dt, t * 0.9 + (land ? 1.5 : 0), land ? -1.5 : 0.2, this.camDist(4.2, land ? 4.6 : 5.4), 0.8, beat, false, snap);
     const cx = this.camPos.x, M = this.main, b = this.B;
-    for (let i = -14; i <= 14; i++) { const x0 = Math.round(cx) + i; for (const row of [-2.6, -3.5, -4.5, -5.6, 2.9, 3.9]) { const h = hash(x0, row * 10, 2); if (h > (row < 0 ? 0.8 : 0.5)) continue; M.spr(h > 0.3 ? 'tree2' : b.tree, x0 + h, 0, row + h * 0.5, (row > 0 ? 0.55 : 0.75) + h * 0.4, 0xffffff, 0, h > 0.3 ? 1 : -1); } const h2 = hash(x0, 77); if (h2 > 0.6) M.spr('flower' + Math.floor(h2 * 30 % 3), x0, 0, (h2 - 0.8) * 9); if (h2 < 0.12) M.spr('tuft', x0, 0, 1.6 - h2 * 20, 0.8, 0x3f9a4a); }
-    this.dec.add('shadow', cx + 2.4, 0.02, 0.04, 0.9, 0.4, 0xffffff, 0, 0, 1); M.spr('npc0_0', cx + 2.4, Math.abs(Math.sin(t * 9)) * 0.1, 0, 1.1);
+    for (let i = -14; i <= 14; i++) { const x0 = Math.round(cx) + i; for (const row of [-2.6, -3.5, -4.5, -5.6, 2.9, 3.9]) { const h = hash(x0, row * 10, 2); if (h > (row < 0 ? 0.8 : 0.5)) continue; this.stand(h > 0.3 ? 'tree2' : b.tree, x0 + h, 0, row + h * 0.5, (row > 0 ? 0.55 : 0.75) + h * 0.4, 0xffffff, 0, h > 0.3 ? 1 : -1); } const h2 = hash(x0, 77); if (h2 > 0.6) this.stand('flower' + Math.floor(h2 * 30 % 3), x0, 0, (h2 - 0.8) * 9); if (h2 < 0.12) M.spr('tuft', x0, 0, 1.6 - h2 * 20, 0.8, 0x3f9a4a); }
+    this.stand('npc0_0', cx + 2.4, Math.abs(Math.sin(t * 9)) * 0.1, 0, 1.1);
     frames.forEach((f, i) => this.mon(f, cx + 1.1 - i * 1.25, 0, (i % 2 ? 0.5 : -0.45), 1.05, { bob: Math.abs(Math.sin(t * 9 + i * 1.3)) * 0.14 }));
     this.add.add('glow', cx + 2.4, 0.05, 0, 3, 3, b.acc, 0.2 + 0.1 * beat, 0, 1);
     this.motes(cx, 0, 16, 10, 26); this.drawFx(dt); this.finish();

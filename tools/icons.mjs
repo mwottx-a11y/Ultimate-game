@@ -7,10 +7,12 @@ import { Sheet } from './png.mjs';
 const SS = 4;
 function icon(size, path, fit = 0.92) {
   const N = size * SS, sh = new Sheet(N, N, [13, 11, 26]);
+  // the backdrop: a glade lit from its middle, laid as flat triangles like the ground in the game
+  const T = 7.5, h1 = (a, b) => { const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = (y * N + x) * 4, u = x / N - 0.5, v = y / N - 0.56, d = Math.hypot(u, v * 1.15), k = Math.max(0, 1 - d * 1.75), g = k * k * (3 - 2 * k);
-    const ring = Math.exp(-((d - 0.33) ** 2) / 0.0009) * 0.16, floor = Math.exp(-((v - 0.26) ** 2) / 0.004 - u * u / 0.09) * 0.5;
-    sh.d[i] = 26 + 84 * g + 50 * ring - 24 * floor; sh.d[i + 1] = 62 + 150 * g + 60 * ring - 44 * floor; sh.d[i + 2] = 84 + 56 * g + 50 * ring - 26 * floor;
+    const i = (y * N + x) * 4, px = x / N * T, py = y / N * T, sx = px - py * 0.57735, sy = py * 1.1547, ix = Math.floor(sx), iy = Math.floor(sy), up = (sx - ix) + (sy - iy) >= 1 ? 1 : 0;
+    const cxs = ix + (1 + up) / 3, cys = iy + (1 + up) / 3, u = (cxs + cys * 0.5) / T - 0.5, v = cys * 0.866 / T - 0.56, d = Math.hypot(u, v * 1.15), k = Math.max(0, 1 - d * 1.75), g = k * k * (3 - 2 * k) * (0.82 + 0.36 * h1(ix * 2 + up, iy));
+    sh.d[i] = 22 + 84 * g; sh.d[i + 1] = 54 + 150 * g; sh.d[i + 2] = 78 + 56 * g;
   }
   const fine = { k: Math.max(6, Math.min(40, Math.round(N / 50))) };   // the same shapes, rasterised as finely as the icon needs
   const hero = drawCreature(SPECIES.cindkit, 2, fine), left = drawCreature(SPECIES.sproutle, 1, fine), right = drawCreature(SPECIES.zapkit, 1, fine);

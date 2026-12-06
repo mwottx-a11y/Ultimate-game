@@ -121,7 +121,7 @@ export class WorldScene extends Phaser.Scene {
     this.song = txt(this, r, m.cx + 22, m.UH - m.bot - 14, '', 10, C.dim); this.songIc = img(this, null, 0, m.UH - m.bot - 14, 'note', 1, 0xff5ccd); r.add(this.songIc);
     // minimap: the whole journey, left to right
     const mp = this.map, k = 2, mx = m.UW - m.right - mp.w * k - 8, my = m.top + 38, g = this.add.graphics(); r.add(g); this.mini = { x: mx, y: my, k };
-    g.fillStyle(0x0d0b1a, 0.6); g.fillRoundedRect(mx - 4, my - 4, mp.w * k + 8, mp.h * k + 8, 5);
+    box(g, mx - 4, my - 4, mp.w * k + 8, mp.h * k + 8, 0x0d0b1a, undefined, 0.6);
     const B = BIOMES[this.run.z.biome];
     for (let y = 0; y < mp.h; y++) for (let x = 0; x < mp.w; x++) { const t = mp.t[y * mp.w + x]; if (!walkable(t)) continue; g.fillStyle(t === T.PATH ? B.path : t === T.TALL ? B.tall : B.g1, 0.9); g.fillRect(mx + x * k, my + y * k, k, k); }
     this.dots = this.add.graphics(); r.add(this.dots); this.tickHud();
@@ -147,10 +147,10 @@ export class WorldScene extends Phaser.Scene {
   tickHud() {
     if (!this.song || !this.song.active) return;
     const s = G.audio.info() || 'tap to wake the band'; if (s !== this.song.text) { this.song.setText(s); this.songIc.x = this.song.x - this.song.width / 2 - 8; }
-    const d = this.dots, mi = this.mini; if (!d) return; d.clear();
+    const d = this.dots, mi = this.mini; if (!d) return; d.clear(); const dia = (x, y, r) => d.fillPoints([{ x, y: y - r }, { x: x + r, y }, { x, y: y + r }, { x: x - r, y }], true);
     const col = { pack: 0xff8a5c, rival: 0xff5c7a, chest: 0xffcd75, shrine: 0x73eff6, camp: 0xffa04d, warden: 0xff5ccd };
-    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; d.fillStyle(v.kind === 'warden' && v.done ? 0xa7f070 : col[v.kind], 1); d.fillCircle(mi.x + (v.dx + 0.5) * mi.k, mi.y + (v.dy + 0.5) * mi.k, v.kind === 'warden' || v.kind === 'camp' ? 2.6 : 1.9); }
-    d.fillStyle(0x0d0b1a, 1); d.fillCircle(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 3.2); d.fillStyle(0xffffff, 1); d.fillCircle(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 2.3);
+    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; d.fillStyle(v.kind === 'warden' && v.done ? 0xa7f070 : col[v.kind], 1); dia(mi.x + (v.dx + 0.5) * mi.k, mi.y + (v.dy + 0.5) * mi.k, v.kind === 'warden' || v.kind === 'camp' ? 3.4 : 2.5); }
+    d.fillStyle(0x0d0b1a, 1); dia(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 4.2); d.fillStyle(0xffffff, 1); dia(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 3);
   }
   banner(title, sub, odds) {
     const m = this.m, c = this.add.container(0, 0); this.root.add(c); c.setDepth(40);

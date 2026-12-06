@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import '@fontsource/nunito/latin-600.css';
-import '@fontsource/nunito/latin-800.css';
+import '@fontsource/chakra-petch/latin-500.css';
+import '@fontsource/chakra-petch/latin-700.css';
 import { buildAtlas } from './gfx/sprites.js';
 import { World } from './gfx/world.js';
 import { Audio } from './music/audio.js';
@@ -9,6 +9,7 @@ import { loadSave, save, persist, codexSeen, codexCaught } from './save.js';
 import { hooks } from './sim/run.js';
 import { getSpecies } from './data/species.js';
 import { G, FONT } from './ui/kit.js';
+import { loadArt } from './gfx/art.js';
 import { TitleScene } from './ui/title.js';
 import { WorldScene } from './ui/overworld.js';
 import { BattleScene } from './ui/battle.js';
@@ -16,8 +17,9 @@ import { BattleScene } from './ui/battle.js';
 async function boot() {
   loadSave();
   // the font first: the atlas draws its damage digits in it
-  try { await Promise.all([document.fonts.load('16px Nunito'), document.fonts.load('bold 16px Nunito')]); } catch (e) { /* the system font will do */ }
+  try { await Promise.all([document.fonts.load('500 16px "Chakra Petch"'), document.fonts.load('bold 16px "Chakra Petch"')]); } catch (e) { /* the system font will do */ }
   const atlas = G.atlas = buildAtlas(document, FONT);
+  await loadArt(atlas);                                 // finished creature art, where there is any (art/creatures/)
   G.world = new World(document.getElementById('three'), atlas, save.opts);
   G.audio = new Audio(save.opts);
   G.cond = new Conductor(G.audio);
