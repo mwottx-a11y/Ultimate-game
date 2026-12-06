@@ -224,7 +224,7 @@ export function rollLoot(run, r, o = {}) { const it = makeItem(r, { ilvl: lootLe
 
 export function afterBattle(run, e, sum) {
   const r = R(run), win = sum.winner === 0, res = { win, kind: e.kind, gold: 0, interest: 0, xp: 0, rankUp: 0, loot: [], catchables: [], relics: null, heartsLost: 0, coins: sum.gold, charms: 0 };
-  run.stats.battles++;
+  run.stats.battles++; run.wild = null;
   if (!win) { res.heartsLost = e.kind === 'warden' ? 2 : 1; run.hearts = Math.max(0, run.hearts - res.heartsLost); if (run.hearts <= 0) run.over = true; return res; }
   run.stats.wins++; e.done = true;
   const boss = e.kind === 'warden', rival = e.kind === 'rival';
@@ -232,13 +232,15 @@ export function afterBattle(run, e, sum) {
   res.gold = (boss ? 10 : rival ? 5 : 2 + (e.alpha ? 2 : 0)) + sum.gold + ((boss || rival) && run.relics.includes('bounty') ? 2 : 0);
   run.gold += res.gold + res.interest; run.stats.gold += res.gold + res.interest;
   res.xp = (boss ? 5 : rival ? 3 : 2) + (run.relics.includes('scholar') ? 1 : 0); res.rankUp = tamerXp(run, res.xp);
-  if (boss) { const prize = prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; } res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
+  if (boss) { const prize = prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; } res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.owed = res.relics; run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
   else if (rival) { const prize = prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, prize.rar); } else res.loot.push(rollLoot(run, r, { min: 1 })); if (r.chance(0.5)) { run.charms.twine++; res.charms = 1; } }
   else { const prize = e.prize && prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, prize.rar); } else if (e.prize === undefined && r.chance(e.alpha ? 1 : 0.38)) res.loot.push(rollLoot(run, r, { min: e.alpha ? 2 : 0 })); const seen = new Set(); for (const m of e.mons) { const k = m.sp + m.star + (m.aspect || '') + (m.shiny ? 's' : ''); if (!seen.has(k)) { seen.add(k); res.catchables.push(m); } } }
   for (const it of res.loot) run.bag.push(it);
+  // those who stayed behind: kept on the run until the befriending is settled, so it survives the game being closed
+  run.wild = res.catchables.length ? { cands: res.catchables.slice(0, 8).map(mon => ({ mon, tries: 0, gone: false, got: false })), left: run.relics.includes('duet') ? 2 : 1 } : null;
   return res;
 }
-export function takeRelic(run, id) { run.relics.push(id); if (id === 'heartstone') { run.maxHearts += 2; run.hearts = Math.min(run.maxHearts, run.hearts + 2); } }
+export function takeRelic(run, id) { run.owed = null; run.relics.push(id); if (id === 'heartstone') { run.maxHearts += 2; run.hearts = Math.min(run.maxHearts, run.hearts + 2); } }
 
 // ---------- befriending and merging ----------
 export function catchChance(run, mon, charmId, tries = 0) {

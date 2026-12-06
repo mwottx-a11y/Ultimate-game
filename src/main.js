@@ -48,7 +48,9 @@ async function boot() {
   window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
   const unlock = () => { G.audio.unlock(); try { const p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (p && p.catch) p.catch(() => {}); } catch (e) { /* only installed or fullscreen apps may lock */ } };
   window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); window.addEventListener('touchend', unlock);
-  document.addEventListener('visibilitychange', () => { G.hidden = document.hidden; if (G.audio.ctx) { document.hidden ? G.audio.ctx.suspend() : G.audio.ctx.resume(); } });
+  const stash = () => { if (G.autosave) G.autosave(); persist(); };       // put away, closed or reloaded: nothing is lost
+  window.addEventListener('pagehide', stash); window.addEventListener('beforeunload', stash);
+  document.addEventListener('visibilitychange', () => { G.hidden = document.hidden; if (document.hidden) stash(); if (G.audio.ctx) { document.hidden ? G.audio.ctx.suspend() : G.audio.ctx.resume(); } });
   document.addEventListener('contextmenu', e => e.preventDefault());
 }
 boot();

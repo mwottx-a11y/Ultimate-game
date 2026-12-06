@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss, toUnits } from './kit.js';
 import { sheet, monCard, itemRow, itemCard, partyScreen, traitCard, WIDE } from './panels.js';
-import { syncMix, keep, celebrate, endRun, settle } from './common.js';
+import { syncMix, keep, celebrate, endRun, settle, relicPick } from './common.js';
 import { foeTeam, foeMul, intel, leapPlan, wardenOf, fielded, benched, teamCap, benchCap, autoPlace, autoEquip, makeBattle, afterBattle, traitsOf, takeRelic, tryCatch, catchChance, partyFull, wouldMerge } from '../sim/run.js';
 import { teamTraits, monTraits, TPS } from '../sim/battle.js';
 import { getSpecies } from '../data/species.js';
@@ -42,7 +42,8 @@ export class BattleScene extends Phaser.Scene {
       if (d) { if (!d.moved) monCard(this, d.mon, { run, onChange: () => this.refresh() }); else this.place(d.mon, this.wp(p)); }
       else if (f && Math.hypot(p.x - f.sx, p.y - f.sy) < 12 * this.m.S) monCard(this, f.mon, { foe: foeMul(run, e) });
     });
-    this.scale.on('resize', this.onResize = () => this.build()); this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); G.cond.onTick = null; G.cond.speed = 1; G.cond.state.drop = false; });
+    this.scale.on('resize', this.onResize = () => this.build()); G.autosave = () => keep(run);          // placements and items are part of the run; a fight in progress is simply fought again
+    this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); G.autosave = null; G.cond.onTick = null; G.cond.speed = 1; G.cond.state.drop = false; });
   }
   fix() {
     const run = this.run, used = new Set(), cap = teamCap(run); let n = 0;
@@ -261,50 +262,45 @@ export class BattleScene extends Phaser.Scene {
     else if (run.over) btn(this, c, s.cx, by, 200, 36, 'CONTINUE', () => { s.close(); endRun(this, run); }, { fill: 0x3a2040, border: 0xff5c7a });
     else { btn(this, c, s.cx - bw / 2 - 6, by, bw, 36, 'FALL BACK', () => { s.close(); this.next(); }, {}); btn(this, c, s.cx + bw / 2 + 6, by, bw, 36, 'TRY AGAIN', () => { s.close(); this.scene.restart({ id: this.ent.id }); }, { fill: 0x4a2030, border: 0xff5c7a }); }
   }
-  relicPick() {
-    const run = this.run, res = this.res, s = sheet(this, 'A RELIC FOR THE ROAD', { modal: true, w: WIDE, h: 270 }), cw = (s.w - 16) / 3, ch = 190;
-    txt(this, s.c, s.cx, s.y + 6, 'The warden yields. Take one; it lasts the whole expedition.', 11, C.dim);
-    res.relics.forEach((id, i) => {
-      const R = RELICS[id], x = s.x + i * (cw + 8), y = s.y + 22, g = this.add.graphics(); box(g, x, y, cw, ch, 0x16142c, 0xffcd75); s.c.add(g);
-      s.c.add(img(this, null, x + 24, y + 28, R.icon, 3, R.tint || 0xffcd75));
-      txt(this, s.c, x + 48, y + 28, R.name, 13, C.gold, 0, 0.5, { bold: true, wrap: cw - 54 }); txt(this, s.c, x + 10, y + 58, R.d, 11, C.text, 0, 0, { wrap: cw - 20 });
-      btn(this, s.c, x + cw / 2, y + ch - 24, cw - 24, 34, 'TAKE', () => { takeRelic(run, id); this.relicDone = true; s.close(); G.world.flash(0xffcd75, 0.4); keep(run); this.next(); }, { fill: 0x3a3020, border: 0xffcd75, sfx: 'levelup' });
-    });
-  }
-  befriend() {
-    const run = this.run, res = this.res;
-    if (!this.cands) { this.cands = res.catchables.slice(0, 8).map(mon => ({ mon, tries: 0, gone: false, got: false })); this.left = run.relics.includes('duet') ? 2 : 1; this.sel = 0; }
-    const list = this.cands, n = list.length, rows = Math.ceil(n / 2), s = sheet(this, 'BEFRIEND', { modal: true, w: WIDE, h: Math.max(262, 122 + rows * 44), color: C.green, border: 0xa7f070 }), c = s.c, redo = () => { s.close(); this.befriend(); };
-    const total = run.charms.twine + run.charms.silver + run.charms.star, open = this.left > 0 && list.some(x => !x.gone && !x.got);
-    if (list[this.sel].gone || list[this.sel].got) { const k = list.findIndex(x => !x.gone && !x.got); if (k >= 0) this.sel = k; }
+  relicPick() { relicPick(this, this.run, this.res.relics, () => { this.relicDone = true; this.next(); }); }
+  befriend() { befriendSheet(this, this.run, () => { this.befDone = true; this.next(); }); }
+}
+
+// Who stayed behind after a win. The offer lives on the run (`run.wild`) until it is settled, so closing the game
+// on scene screen loses nothing: the overworld opens it again.
+export function befriendSheet(scene, run, done) {
+  const w = run.wild; if (!w || !w.cands.length) { run.wild = null; done(); return; }
+  if (w.sel === undefined) w.sel = 0;
+    const list = w.cands, n = list.length, rows = Math.ceil(n / 2), s = sheet(scene, 'BEFRIEND', { modal: true, w: WIDE, h: Math.max(262, 122 + rows * 44), color: C.green, border: 0xa7f070 }), c = s.c, redo = () => { s.close(); befriendSheet(scene, run, done); };
+  const throwCharm = (x, charmId) => {
+    if (!x || w.left <= 0) return;
+    if (partyFull(run) && !wouldMerge(run, x.mon)) { G.audio.sfx('deny'); toast(scene, 'No room: release a creature first (PARTY)', C.red); return; }
+    const r = tryCatch(run, x.mon, charmId, x.tries); if (!r) { G.audio.sfx('deny'); return; }
+    if (r.ok) { x.got = true; w.left--; G.audio.sfx('levelup'); G.world.flash(0xa7f070, 0.4); G.world.haptic(30); keep(run); redo(); toast(scene, `${monName(x.mon)} joins you!`, C.green); if (r.merges.length) celebrate(scene, run, r.merges, () => syncMix(run)); }
+    else { x.tries++; if (x.tries >= 3) x.gone = true; G.audio.sfx('deny'); keep(run); redo(); toast(scene, x.gone ? 'It slipped away for good' : 'It shook free! It is warming to you…', x.gone ? C.red : C.cyan); }
+  };
+    const total = run.charms.twine + run.charms.silver + run.charms.star, open = w.left > 0 && list.some(x => !x.gone && !x.got);
+    if (list[w.sel].gone || list[w.sel].got) { const k = list.findIndex(x => !x.gone && !x.got); if (k >= 0) w.sel = k; }
     // left two thirds: who is here. right third: the charms.
     const lw = s.w - 196, rw = (lw - 8) / 2, rx = s.x + lw + 12, rwid = s.w - lw - 12;
-    txt(this, c, s.x + lw / 2, s.y + 6, !open ? 'That is all for this pack.' : total ? `Pick one and throw a charm.${this.left > 1 ? ' (Two, thanks to your Duet.)' : ''}` : 'You are out of charms. Buy more at camp.', 11, C.dim);
+    txt(scene, c, s.x + lw / 2, s.y + 6, !open ? 'That is all for scene pack.' : total ? `Pick one and throw a charm.${w.left > 1 ? ' (Two, thanks to your Duet.)' : ''}` : 'You are out of charms. Buy more at camp.', 11, C.dim);
     list.forEach((x, i) => {
-      const x0 = s.x + (i % 2) * (rw + 8), y = s.y + 20 + Math.floor(i / 2) * 44, mon = x.mon, sp = getSpecies(mon.sp), g = this.add.graphics(), on = i === this.sel && open && !x.gone && !x.got;
+      const x0 = s.x + (i % 2) * (rw + 8), y = s.y + 20 + Math.floor(i / 2) * 44, mon = x.mon, sp = getSpecies(mon.sp), g = scene.add.graphics(), on = i === w.sel && open && !x.gone && !x.got;
       box(g, x0, y, rw, 40, on ? 0x26304a : 0x16142c, on ? 0xffffff : 0x3a3658); c.add(g);
-      const z = this.add.zone(x0 + rw / 2, y + 20, rw, 40); c.add(z); tap(this, z, rw, 40, () => { if (!x.gone && !x.got) { this.sel = i; redo(); } }, { noScale: true });
-      const t = monTile(this, c, x0 + 21, y + 20, mon, 34); tap(this, t, 34, 34, () => monCard(this, mon)); if (x.gone) t.setAlpha(0.3);
-      txt(this, c, x0 + 44, y + 12, monName(mon).slice(0, 20), 12, x.gone ? C.dim : RARITY_CSS[sp.cost], 0, 0.5, { bold: true });
-      txt(this, c, x0 + 44, y + 28, monTraits(mon).map(k => TRAIT[k].name).join(' · '), 9, C.dim, 0, 0.5);
+      const z = scene.add.zone(x0 + rw / 2, y + 20, rw, 40); c.add(z); tap(scene, z, rw, 40, () => { if (!x.gone && !x.got) { w.sel = i; redo(); } }, { noScale: true });
+      const t = monTile(scene, c, x0 + 21, y + 20, mon, 34); tap(scene, t, 34, 34, () => monCard(scene, mon)); if (x.gone) t.setAlpha(0.3);
+      txt(scene, c, x0 + 44, y + 12, monName(mon).slice(0, 20), 12, x.gone ? C.dim : RARITY_CSS[sp.cost], 0, 0.5, { bold: true });
+      txt(scene, c, x0 + 44, y + 28, monTraits(mon).map(k => TRAIT[k].name).join(' · '), 9, C.dim, 0, 0.5);
       const tag = x.got ? ['JOINED', C.green] : x.gone ? ['fled', C.dim] : wouldMerge(run, mon) ? ['EVOLVES!', C.gold] : !(save.codex[mon.sp]?.c) ? ['NEW', C.pink] : x.tries ? [`+${x.tries * 15}%`, C.cyan] : null;
-      if (tag) txt(this, c, x0 + rw - 6, y + 28, tag[0], 10, tag[1], 1, 0.5, { bold: true });
+      if (tag) txt(scene, c, x0 + rw - 6, y + 28, tag[0], 10, tag[1], 1, 0.5, { bold: true });
     });
-    const cur = list[this.sel];
+    const cur = list[w.sel];
     CHARMS.forEach((ch, i) => {
       const have = run.charms[ch.id], ok = open && cur && !cur.gone && !cur.got && have > 0, pct = cur ? Math.round(catchChance(run, cur.mon, ch.id, cur.tries) * 100) : 0, y = s.y + 40 + i * 56;
-      btn(this, c, rx + rwid / 2, y, rwid, 38, ok || have ? `${pct}%` : '—', () => this.throwCharm(cur, ch.id, redo), { icon: ch.icon, iconScale: 2, size: 15, fill: 0x203a2a, border: 0xa7f070, sfx: 'dash' }).setDisabled(!ok);
-      txt(this, c, rx + rwid / 2, y + 27, `${ch.name} ×${have}`, 9, C.dim);
+      btn(scene, c, rx + rwid / 2, y, rwid, 38, ok || have ? `${pct}%` : '—', () => throwCharm(cur, ch.id), { icon: ch.icon, iconScale: 2, size: 15, fill: 0x203a2a, border: 0xa7f070, sfx: 'dash' }).setDisabled(!ok);
+      txt(scene, c, rx + rwid / 2, y + 27, `${ch.name} ×${have}`, 9, C.dim);
     });
     const by = s.y + s.h - 18;
-    btn(this, c, s.x + 54, by, 108, 30, 'PARTY', () => partyScreen(this, run, { onChange: redo }), { size: 12, icon: 'paw' });
-    btn(this, c, s.x + lw - 84, by, 168, 32, open && total ? 'LEAVE THEM BE' : 'ONWARD', () => { this.befDone = true; s.close(); this.next(); }, open && total ? {} : { fill: 0x2a4a30, border: 0xa7f070 });
-  }
-  throwCharm(x, charmId, redo) {
-    const run = this.run; if (!x || this.left <= 0) return;
-    if (partyFull(run) && !wouldMerge(run, x.mon)) { G.audio.sfx('deny'); toast(this, 'No room: release a creature first (PARTY)', C.red); return; }
-    const r = tryCatch(run, x.mon, charmId, x.tries); if (!r) { G.audio.sfx('deny'); return; }
-    if (r.ok) { x.got = true; this.left--; G.audio.sfx('levelup'); G.world.flash(0xa7f070, 0.4); G.world.haptic(30); keep(run); redo(); toast(this, `${monName(x.mon)} joins you!`, C.green); if (r.merges.length) celebrate(this, run, r.merges, () => syncMix(run)); }
-    else { x.tries++; if (x.tries >= 3) x.gone = true; G.audio.sfx('deny'); keep(run); redo(); toast(this, x.gone ? 'It slipped away for good' : 'It shook free! It is warming to you…', x.gone ? C.red : C.cyan); }
-  }
+    btn(scene, c, s.x + 54, by, 108, 30, 'PARTY', () => partyScreen(scene, run, { onChange: redo }), { size: 12, icon: 'paw' });
+    btn(scene, c, s.x + lw - 84, by, 168, 32, open && total ? 'LEAVE THEM BE' : 'ONWARD', () => { run.wild = null; keep(run); s.close(); done(); }, open && total ? {} : { fill: 0x2a4a30, border: 0xa7f070 });
 }

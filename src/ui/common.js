@@ -1,7 +1,8 @@
 // Things every scene needs: the band follows the team, runs end the same way, evolutions get a fanfare.
-import { G, C, txt, img, btn, modal, monTile, monName, panel } from './kit.js';
-import { sheet } from './panels.js';
-import { fielded, renownFor, TUNE } from '../sim/run.js';
+import { G, C, txt, img, btn, box, modal, monTile, monName, panel } from './kit.js';
+import { sheet, WIDE } from './panels.js';
+import { fielded, renownFor, takeRelic, TUNE } from '../sim/run.js';
+import { RELICS } from '../data/relics.js';
 import { getSpecies, spName } from '../data/species.js';
 import { ELEM } from '../data/core.js';
 import { save, persist, clearRun, saveRun } from '../save.js';
@@ -21,6 +22,18 @@ export function syncMix(run, o = {}) {
 }
 export function zoneSong(run) { syncMix(run, { now: true }); G.audio.newSong(run.z.songSeed, { intro: true }); G.cond.setMeter(run.z.meter[0], run.z.meter[1]); }
 export function keep(run) { if (run && !run.over) saveRun(run); }
+// The relic a fallen warden owes. It is kept on the run until one is taken, so closing the game here loses nothing.
+export function relicPick(scene, run, relics, done) {
+  const s = sheet(scene, 'A RELIC FOR THE ROAD', { modal: true, w: WIDE, h: 270 }), cw = (s.w - 16) / 3, ch = 190;
+  txt(scene, s.c, s.cx, s.y + 6, 'The warden yields. Take one; it lasts the whole expedition.', 11, C.dim);
+  relics.forEach((id, i) => {
+    const R = RELICS[id], x = s.x + i * (cw + 8), y = s.y + 22, g = scene.add.graphics(); box(g, x, y, cw, ch, 0x16142c, 0xffcd75); s.c.add(g);
+    s.c.add(img(scene, null, x + 24, y + 28, R.icon, 3, R.tint || 0xffcd75));
+    txt(scene, s.c, x + 48, y + 28, R.name, 13, C.gold, 0, 0.5, { bold: true, wrap: cw - 54 }); txt(scene, s.c, x + 10, y + 58, R.d, 11, C.text, 0, 0, { wrap: cw - 20 });
+    btn(scene, s.c, x + cw / 2, y + ch - 24, cw - 24, 34, 'TAKE', () => { takeRelic(run, id); s.close(); G.world.flash(0xffcd75, 0.4); keep(run); done(); }, { fill: 0x3a3020, border: 0xffcd75, sfx: 'levelup' });
+  });
+  return s;
+}
 
 // A creature evolved: show the new form, big, once per merge.
 export function celebrate(scene, run, merges, done) {

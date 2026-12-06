@@ -2,8 +2,9 @@
 import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss } from './kit.js';
 import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relicCard, oddsRow, WIDE } from './panels.js';
-import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle } from './common.js';
+import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle, relicPick } from './common.js';
 import { optionsSheet } from './title.js';
+import { befriendSheet } from './battle.js';
 import { mapOf, wardenOf, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf, oddsOf, prizeOf, foeMul } from '../sim/run.js';
 import { teamTraits } from '../sim/battle.js';
 import { T, walkable, findPath, BIOMES } from '../sim/zone.js';
@@ -30,12 +31,16 @@ export class WorldScene extends Phaser.Scene {
     this.input.on('pointerdown', (p, over) => { if (over.length || this.modals) return; this.down = { x: p.x, y: p.y, t: this.time.now, id: p.id }; });
     this.input.on('pointermove', p => { if (this.down && p.id === this.down.id && p.isDown && (this.time.now - this.down.t > 170 || Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14 * this.m.S)) this.steer = toCss(this, p.x, p.y); });
     this.input.on('pointerup', p => { if (!this.down || p.id !== this.down.id) return; const d = this.down; this.down = null; if (this.steer) { this.steer = null; return; } if (!this.modals && Math.hypot(p.x - d.x, p.y - d.y) < 14 * this.m.S) this.tapAt(toCss(this, p.x, p.y)); });
-    this.scale.on('resize', this.onResize = () => this.build()); this.left = false; this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); if (!this.left && G.run === run && !run.over) { this.savePos(); keep(run); } });
+    this.scale.on('resize', this.onResize = () => this.build()); this.left = false; this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); G.autosave = null; if (!this.left && G.run === run && !run.over) { this.savePos(); keep(run); } });
+    // the expedition saves itself: every few steps, after every change, and whenever the game is put away
+    this.savedAt = 0; G.autosave = () => { if (G.run === run && !run.over && !this.left) { this.savePos(); keep(run); } }; keep(run);
     if (data.fresh) this.banner(zoneTitle(run), BIOMES[run.z.biome].elems.map(e => ELEM[e].name).join(' and ') + ' creatures live here', oddsOf(run));
     else if (data.retreat) toast(this, 'You fall back to camp', C.red);
     else if (data.rankUp) toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan);
     // the warden has fallen: say so, and offer the way on at once (the gate also answers a tap, or the button)
-    if (data.cleared && !run.over) this.time.delayedCall(450, () => { const g = this.views.find(v => v.kind === 'warden'); if (g && !this.modals) this.portal(g); });
+    const owedWild = () => { if (run.wild) befriendSheet(this, run, () => this.build()); else this.hud(); };
+    if (run.owed && run.owed.length && !run.over) this.time.delayedCall(350, () => relicPick(this, run, run.owed, owedWild)); else if (run.wild && !run.over) this.time.delayedCall(350, owedWild);      // the game was closed before the warden's relic was taken
+    else if (data.cleared && !run.over) this.time.delayedCall(450, () => { const g = this.views.find(v => v.kind === 'warden'); if (g && !this.modals) this.portal(g); });
     if (run.over) this.time.delayedCall(300, () => endRun(this, run));
   }
   view(e) {
@@ -63,6 +68,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   update(time, ms) {
+    if (time - this.savedAt > 4000) { this.savedAt = time; if (G.autosave) G.autosave(); }
     const dt = Math.min(0.05, ms / 1000), run = this.run; if (!run) return; this.t += dt;
     const busy = this.modals > 0 || run.over;
     let mvx = 0, mvy = 0;
@@ -156,7 +162,7 @@ export class WorldScene extends Phaser.Scene {
   pause() {
     const run = this.run;
     optionsSheet(this, null, [
-      { label: 'SAVE AND QUIT TO TITLE', cb: () => { this.savePos(); keep(run); this.scene.start('title'); } },
+      { label: 'QUIT TO TITLE (IT IS SAVED)', cb: () => { this.savePos(); keep(run); this.scene.start('title'); } },
       { label: 'ABANDON EXPEDITION', danger: true, cb: () => confirm(this, 'Abandon the expedition?', 'It ends here. You keep the ribbons earned so far.', () => endRun(this, run, { quit: true }), { yes: 'ABANDON' }) },
     ]);
   }
