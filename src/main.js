@@ -29,7 +29,7 @@ async function boot() {
     create() {
       const tex = this.textures.addCanvas('atlas', atlas.canvas);
       for (const k in atlas.frames) { const f = atlas.frames[k]; tex.add(k, 0, f.x, f.y, f.w, f.h); }
-      atlas.listeners.push((k, f) => { tex.add(k, 0, f.x, f.y, f.w, f.h); G.atlasDirty = true; });
+      atlas.listeners.push((k, f) => { if (tex.has(k)) tex.remove(k); tex.add(k, 0, f.x, f.y, f.w, f.h); G.atlasDirty = true; });
       this.scene.start('title');
     }
   }

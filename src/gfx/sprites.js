@@ -100,7 +100,12 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
   const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingEnabled = false;
   const frames = {}, atlas = { canvas: cv, ctx, frames, size: SIZE, version: 0, listeners: [] };
   let cx = 1, cy = 1, rowH = 0;
-  const alloc = (name, w, h) => { if (cx + w + 1 > SIZE) { cx = 1; cy += rowH + 1; rowH = 0; } const f = { x: cx, y: cy, w, h }; frames[name] = f; cx += w + 1; rowH = Math.max(rowH, h); return f; };
+  let dyn = null;                                       // where the on-demand creature frames begin
+  const alloc = (name, w, h) => {
+    if (cx + w + 1 > SIZE) { cx = 1; cy += rowH + 1; rowH = 0; }
+    if (cy + h + 1 > SIZE && dyn) { for (const k in frames) if (k.startsWith('mon:')) delete frames[k]; ctx.clearRect(0, dyn.y, SIZE, SIZE - dyn.y); cx = 1; cy = dyn.y; rowH = 0; }   // full: forget the creatures and draw them again as they are asked for
+    const f = { x: cx, y: cy, w, h }; frames[name] = f; cx += w + 1; rowH = Math.max(rowH, h); return f;
+  };
   const put = (name, img) => { if (frames[name]) return frames[name]; const f = alloc(name, img.w, img.h); const id = ctx.createImageData(img.w, img.h); id.data.set(img.data); ctx.putImageData(id, f.x, f.y); if (img.fly) f.fly = true; atlas.version++; for (const l of atlas.listeners) l(name, f); return f; };
   atlas.put = put;
   const sc = scenery(); for (const k in sc) put(k, sc[k]);
@@ -126,6 +131,7 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
   shape('beam', 8, (d, x, y, u, v) => q(1 - Math.abs(v), 3));
 
   // creatures, on demand
+  cx = 1; cy += rowH + 1; rowH = 0; dyn = { y: cy };
   atlas.monKey = (spId, star, aspect, shiny) => `mon:${spId}:${star}:${aspect || ''}:${shiny ? 1 : 0}`;
   atlas.mon = m => atlas.monSp(m.sp, m.star, m.aspect, m.shiny);
   atlas.monSp = (spId, star, aspect, shiny) => { const k = atlas.monKey(spId, star, aspect, shiny); if (!frames[k]) put(k, drawCreature(getSpecies(spId), star, { aspect, shiny })); return k; };

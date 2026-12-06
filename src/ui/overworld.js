@@ -38,7 +38,7 @@ export class WorldScene extends Phaser.Scene {
   }
   view(e) {
     const v = { e, id: e.id, kind: e.kind, x: e.x, y: e.y, dx: e.x, dy: e.y, done: e.done, flip: 1, near: false, alert: false, still: true, look: e.look || 0, alpha: !!e.alpha, wait: Math.random() * 2, tx: e.x, ty: e.y, cool: false };
-    if (e.kind === 'pack') { const ms = e.mons.slice().sort((a, b) => monPower(b) - monPower(a)); v.frame = G.atlas.mon(ms[0]); v.frame2 = ms[1] ? G.atlas.mon(ms[1]) : null; v.elem = getSpecies(ms[0].sp).elem; }
+    if (e.kind === 'pack') { const ms = e.mons.slice().sort((a, b) => monPower(b) - monPower(a)); v.frame = G.atlas.mon(ms[0]); v.frame2 = ms[1] ? G.atlas.mon(ms[1]) : null; v.elem = getSpecies(ms[0].sp).elem; v.shiny = e.mons.some(m => m.shiny); }
     if (e.kind === 'warden') v.frame = G.atlas.monSp(wardenOf(this.run).boss, this.run.zi >= 4 ? 3 : 2);
     return v;
   }

@@ -122,7 +122,11 @@ export class BattleScene extends Phaser.Scene {
     const run = this.run; if (!fielded(run).length) return;
     keep(run); this.b = makeBattle(run, this.ent); this.vu.clear(); this.byId.clear(); this.phase = 'fight'; this.ended = false;
     G.cond.speed = save.opts.speed || 1; G.cond.state.prog = 0.6; G.cond.state.kills = 0; G.cond.onTick = () => this.tick();
-    G.world.flash(0xffffff, 0.35); this.build();
+    G.world.flash(0xffffff, 0.35); this.build(); this.splash('FIGHT!', C.text);
+  }
+  splash(str, color) {
+    if (!this.root) return; const m = this.m, t = txt(this, this.root, m.cx, m.UH * 0.4, str, 46, color, 0.5, 0.5, { bold: true }); t.setDepth(80).setScale(2.2).setAlpha(0);
+    this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 180, ease: 'Back.Out' }); this.tweens.add({ targets: t, alpha: 0, y: t.y - 20, delay: 650, duration: 300, onComplete: () => t.destroy() });
   }
   tick() {
     const b = this.b; if (!b || this.ended) return;
@@ -130,7 +134,7 @@ export class BattleScene extends Phaser.Scene {
     const st = G.cond.state, was = st.drop; st.drop = b.dropT[0] > 0; if (was && !st.drop) G.audio.sfx('dropEnd');
     st.prog = Math.min(1, 0.6 + b.t / (TPS * 30) * 0.4);
     if (st.boss) { const boss = b.units.find(u => u.boss); if (boss) st.bossHp = Math.max(0, boss.hp / boss.maxHp); }
-    if (b.winner !== null) { this.ended = true; st.drop = false; G.cond.onTick = null; G.cond.speed = 1; G.world.shake(0.5); G.world.flash(b.winner === 0 ? 0xffffff : 0xff5c7a, 0.5); this.time.delayedCall(1000, () => this.finish()); }
+    if (b.winner !== null) { this.ended = true; st.drop = false; G.cond.onTick = null; G.cond.speed = 1; G.world.shake(0.5); G.world.flash(b.winner === 0 ? 0xffffff : 0xff5c7a, 0.5); this.splash(b.winner === 0 ? 'VICTORY!' : 'DEFEAT', b.winner === 0 ? C.gold : C.red); this.time.delayedCall(1100, () => this.finish()); }
   }
   snd(name, gap = 70) { const now = performance.now(); if (now - (this.sndAt[name] || 0) < gap) return; this.sndAt[name] = now; G.audio.sfx(name); }
   float(u, str, css) {
@@ -177,8 +181,8 @@ export class BattleScene extends Phaser.Scene {
     const dt = Math.min(0.05, ms / 1000), run = this.run; if (!run || !this.ent) return;
     const v = { units: [], bench: null, benchN: 0, benchPos, hover: this.hover, cells: null, drag: null, beat: G.cond.pulse, drop: false }, A = G.atlas, d = this.drag && this.drag.moved ? this.drag : null;
     if (!this.b) {
-      for (const f of this.foes) v.units.push({ frame: A.mon(f.mon), x: cellX(f.c, f.r), z: cellZ(f.r), team: 1, hp: null, star: f.mon.star, size: sizeOf(f.mon, f.boss), flip: 1, boss: f.boss, elem: getSpecies(f.mon.sp).elem, idle: true });
-      for (const m of fielded(run)) { if (d && d.mon === m) continue; v.units.push({ frame: A.mon(m), x: cellX(m.slot[0], m.slot[1]), z: cellZ(m.slot[1]), team: 0, hp: null, star: m.star, size: sizeOf(m), flip: 1, elem: getSpecies(m.sp).elem, idle: true }); }
+      for (const f of this.foes) v.units.push({ frame: A.mon(f.mon), x: cellX(f.c, f.r), z: cellZ(f.r), team: 1, hp: null, star: f.mon.star, size: sizeOf(f.mon, f.boss), flip: 1, boss: f.boss, elem: getSpecies(f.mon.sp).elem, idle: true, shiny: f.mon.shiny });
+      for (const m of fielded(run)) { if (d && d.mon === m) continue; v.units.push({ frame: A.mon(m), x: cellX(m.slot[0], m.slot[1]), z: cellZ(m.slot[1]), team: 0, hp: null, star: m.star, size: sizeOf(m), flip: 1, elem: getSpecies(m.sp).elem, idle: true, shiny: m.shiny }); }
       const bn = benched(run); v.benchN = Math.max(7, Math.min(14, benchCap(run)), bn.length);
       v.bench = bn.map((m, i) => { const q = benchPos(i); return { frame: A.mon(m), x: q.x, z: q.z, size: sizeOf(m), hidden: !!(d && d.mon === m) }; });
       if (d) { v.cells = 'mine'; v.drag = { frame: A.mon(d.mon), x: d.x, z: d.z, size: sizeOf(d.mon) }; }
@@ -186,7 +190,7 @@ export class BattleScene extends Phaser.Scene {
       const b = this.b, k = 1 - Math.exp(-dt * 16);
       for (const u of b.units) {
         let q = this.vu.get(u.id); if (!q) { q = { x: u.x, z: u.z }; this.vu.set(u.id, q); } q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k;
-        v.units.push({ frame: A.mon(u.mon), x: q.x, z: q.z, team: u.team, hp: u.hp / u.maxHp, shield: u.shield / u.maxHp, mana: u.mana / u.st.mana, star: u.star, size: u.scale, flip: u.face, flash: u.flash > 0, lunge: u.lunge, cast: u.castT, stun: u.stunT > 0, burn: u.burnT > 0, chill: u.chillT > 0, boss: u.boss, ghost: u.summoned, dead: u.dead, elem: u.elem, idle: this.ended });
+        v.units.push({ frame: A.mon(u.mon), x: q.x, z: q.z, team: u.team, hp: u.hp / u.maxHp, shield: u.shield / u.maxHp, mana: u.mana / u.st.mana, star: u.star, size: u.scale, flip: u.face, flash: u.flash > 0, lunge: u.lunge, cast: u.castT, stun: u.stunT > 0, burn: u.burnT > 0, chill: u.chillT > 0, boss: u.boss, ghost: u.summoned, dead: u.dead, elem: u.elem, idle: this.ended, shiny: u.mon.shiny });
       }
       v.drop = b.dropT[0] > 0;
       if (this.phase === 'fight') this.fightDraw(b);
@@ -211,7 +215,7 @@ export class BattleScene extends Phaser.Scene {
   finish() {
     const run = this.run, sum = this.sum = this.b.summary(), res = this.res = afterBattle(run, this.ent, sum);
     G.cond.state.prog = 0.3; G.cond.state.drop = false; this.phase = 'result'; this.stage = 'summary';
-    if (res.win) { G.audio.outro(); G.audio.sfx(res.rankUp ? 'levelup' : 'chest'); } else G.audio.sfx('hurt');
+    if (res.win) { G.audio.outro(); G.audio.sfx(res.rankUp ? 'levelup' : 'chest'); if (res.loot.some(it => it.rar >= 4)) { G.world.flash(0xffc531, 0.6); G.world.haptic(50); } } else G.audio.sfx('hurt');
     if (run.over) settle(run); else keep(run);
     this.build();
   }

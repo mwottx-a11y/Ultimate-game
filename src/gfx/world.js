@@ -259,6 +259,7 @@ export class World {
         if (e.frame2) this.mon(e.frame2, ex - 0.55 * (e.flip || 1), 0, ey - 0.35, 0.8, { bob: Math.abs(Math.sin(t * 5 + e.id)) * 0.12, flip: e.flip || 1 });
         A.add('glow', ex, 0.05, ey, 2.2, 2.2, e.alpha ? 0xffd24d : ELEM[e.elem].c, (e.alpha ? 0.4 : 0.22) + 0.1 * s.beat, 0, 1);
         if (e.near) M.spr('g_bang', ex, 1.5 + 0.1 * Math.sin(t * 8), ey, 0.9, 0xffe14d);
+        if (e.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1; A.add('spark', ex + Math.cos(a) * 0.45, 0.6 + 0.3 * Math.sin(a * 1.7), ey + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
       } else if (e.kind === 'rival') {
         M.add('shadow', ex, 0.02, ey + 0.04, 0.8, 0.34, 0xffffff, 0, 0, 1); M.spr(`npc${e.look % 4}_${1 + (e.look % 6)}`, ex, e.done ? 0 : 0.03 * Math.sin(t * 3 + e.id), ey, 1, 0xffffff, e.done ? -0.7 : 0, 1);
         if (!e.done) { M.spr('g_bang', ex, 1.55 + (e.alert ? 0.2 * Math.abs(Math.sin(t * 12)) : 0.06 * Math.sin(t * 4)), ey, e.alert ? 1.2 : 0.8, 0xff5c7a); A.add('glow', ex, 0.05, ey, 2, 2, 0xff5c7a, 0.2 + 0.1 * s.beat, 0, 1); }
@@ -309,12 +310,13 @@ export class World {
   unit(u, v) {
     const M = this.main, A = this.add, t = this.t; if (u.dead) return;
     const f = this.frames[u.frame]; if (!f) return;
-    const size = u.size * 1.25, lx = u.lunge ? u.lunge * 0.09 * u.flip : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
+    const size = u.size * 1.15, lx = u.lunge ? u.lunge * 0.09 * u.flip : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
     let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0;
     if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
     A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
     const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { col, flash: u.flash ? 0.7 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
     if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.7);
+    if (u.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1 + u.x; A.add('spark', u.x + Math.cos(a) * 0.42 * size, 0.5 + 0.35 * Math.sin(a * 1.7) + 0.3 * size, u.z + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
     if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, top + 0.05, u.z + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
     if (u.burn && Math.random() < 0.15) this.parts.push({ x: u.x + (Math.random() - 0.5) * 0.4, y: 0.6, z: u.z, vx: 0, vy: 1.6, vz: 0, life: 0.3, max: 0.3, color: 0xff7a3d, size: 0.14, grav: 0 });
     if (u.hp == null) { if (u.star > 1) for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.24, top + 0.08, u.z + 0.01, 0.42, u.star === 3 ? 0xffd24d : 0xc8d8ea); return; }
