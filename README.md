@@ -204,9 +204,9 @@ make the three decisions before a fight. Treat these as a yardstick, not as huma
 
 | policy | what it does before each fight | expeditions won | lands cleared |
 |---|---|---|---|
-| careless | anyone, standing anywhere, components handed out (and so forged) at random | 2% of 200 | 1.4 |
-| autopilot | the AUTO button, and each creature forging the item of its own trade | 16% of 400 | 2.3 |
-| careful | starts from that, keeps any change that wins more rehearsals | 44% of 80 | 3.5 |
+| careless | anyone, standing anywhere, components handed out (and so forged) at random | 0% of 200 | 1.3 |
+| autopilot | the AUTO button, and each creature forging the item of its own trade | 13% of 400 | 2.2 |
+| careful | starts from that, keeps any change that wins more rehearsals | 43% of 80 | 3.5 |
 
 The autopilot here forges; the game's AUTO button does not (it places the team and hands out what already
 exists), so pressing AUTO and nothing else does worse than the middle row.
@@ -214,25 +214,34 @@ exists), so pressing AUTO and nothing else does worse than the middle row.
 An expedition hands out about 29 components (4 in the first land, 6 in each later one), which is 13 or 14
 finished items by the last Warden for a team of eight with sixteen paws.
 
-How hard a three-star is depends entirely on whether the camp's stock is rolled for it. The plain bots look at
-whatever stock is up, almost never pay for new stock before they are level 8, and never raise a three-star.
-One that prefers another of what it already owns (`COLLECT=1`) raises about 0.6 by the last land and wins no
-more often. One that also rolls the stock for its two commonest species before buying levels (`COLLECT=2`)
-has its first three-star in the second land, more than three by the fifth, and wins about 20% of expeditions
-against the plain autopilot's 11 to 16% on the same seeds. At 2 gold a roll, with four creatures shown each
-time and no limit on stock, rolling is the strongest thing a tamer can do with gold, and three stars are not
-yet scarce for anyone who does it.
+How hard a three-star is depends on how big the bestiary is, because the camp's stock is drawn from all of
+it: four creatures a roll, 2 gold a roll, no limit on stock. With thirty species a bot that rolled for its two
+commonest species before buying levels (`COLLECT=2`) had its first three-star in the second land, 3.3 of them
+by the fifth, and won 20% of expeditions against 11% for the bot that never rolls: rolling was the best use
+of gold and three stars were cheap. The roster was doubled to sixty to fix that. On the same seeds:
+
+| bot (300 expeditions each) | 30 species: won | ★★★ by land 5 | 60 species: won | ★★★ by land 5 |
+|---|---|---|---|---|
+| plain: buys what is shown, never rolls for a species | 11% | 0 | 13% | 0 |
+| patient (`COLLECT=3`): levels first, spare gold rolls for what it owns | 14% | 0.95 | 12% | 0.11 |
+| all-in (`COLLECT=2`): rolls for its two commonest species before levels | 20% | 3.3 | 6% | 1.3 |
+
+(Measured before the enemy trim was refitted for sixty; after it the three bots win 16%, 12% and 11%.) So a
+three-star is now something a tamer has to commit an expedition's gold to, and a bot that commits blindly
+loses by it. The bots choose which species to chase by head-count alone, so this is a floor on what chasing
+is worth, not a measurement of a player who picks a good creature and a good moment. The cost falls on two-
+stars as well: the plain bot ends a won expedition with about five where it used to have seven.
 
 `tools/levers.mjs` isolates each decision. It takes 120 fights from bot expeditions, scales each enemy until
 AUTO wins half of them, then changes one decision and leaves the other two on AUTO:
 
 | decision | careless | AUTO | searched |
 |---|---|---|---|
-| who fights | 17% | 51% | 75% |
-| who holds what | 45% (no items at all: 9%) | 55% | 74% |
-| where they stand | 42% (front and back swapped: 36%) | 53% | 75% |
+| who fights | 17% | 49% | 74% |
+| who holds what | 42% (no items at all: 10%) | 51% | 63% |
+| where they stand | 38% (front and back swapped: 30%) | 50% | 69% |
 
-The three are now worth about the same. 'Who holds what' moves finished items between holders; it does not
+Who fights is worth the most and the other two about the same. 'Who holds what' moves finished items between holders; it does not
 re-forge them, so the choice of recipe, which is the larger half of the item decision, is not in that number.
 
 Enemy strength comes from composition first (numbers close to yours, more stars in later lands, finished
@@ -240,8 +249,8 @@ items on tamers: as many as the land's number for a rival, one more for a Warden
 nine hearts wins nearly every fight in the first land (95% of packs, 90% of rivals, 85% of the Warden) and
 after that about 80% of packs, 70% of rivals and 60% of Wardens. It
 is fitted with nine hearts rather than the game's five so that late lands suit the teams a better-than-
-autopilot player brings there, not only the autopilot's luckiest runs. The trim sits between 0.73 and 0.93
-after the first land (0.53 to 0.66 in it) except for the second land's rivals (1.23), and enemy cards show
+autopilot player brings there, not only the autopilot's luckiest runs. The trim sits between 0.66 and 0.9
+after the first land (0.53 to 0.67 in it) except for the second land's rivals (1.2), and enemy cards show
 the resulting numbers. Since stars can no longer be found, foes carry fewer of them than they used to: about
 one creature in four has two stars in the second land and one in two by the fifth, three stars are rare, and
 a Warden's own creature is a two-star.

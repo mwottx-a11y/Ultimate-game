@@ -25,7 +25,7 @@ export const TUNE = {
   forge: { partPrice: 8, cachePick: 3, sigilChest: 0.06, sigilEvery: 2, packPart: 0 },
   // A trim on foes' health and damage, by land. Most of the climb is in who the foes are (numbers, stars, rarity, held items);
   // this only evens out what is left, so that a team fielded without thought wins a wild fight about two times in three.
-  foeMul: { pack: [0.53, 0.89, 0.89, 0.89, 0.93], rival: [0.65, 1.23, 0.87, 0.85, 0.86], warden: [0.66, 0.76, 0.83, 0.87, 0.73] },
+  foeMul: { pack: [0.53, 0.84, 0.86, 0.9, 0.85], rival: [0.66, 1.2, 0.87, 0.85, 0.81], warden: [0.67, 0.76, 0.85, 0.9, 0.66] },
   packDanger: 0.1, rivalDanger: 0.04, wardenDanger: 0.12, // and within a zone: the farther east, the tougher
   deepMul: 0.14, ascMul: 0.05,
   aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
