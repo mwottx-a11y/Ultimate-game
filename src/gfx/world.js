@@ -230,10 +230,10 @@ export class World {
   // s: { map, px, py, moving, face, look, follower: { frame, x, y, hop }, ents: [{ kind, x, y, done, frame, ... }], beat, target: {x, y} | null }
   drawOverworld(s, dt) {
     const snap = this.mode !== 'world'; this.mode = 'world'; this.gu.uFlat.value = 0; this.final.uniforms.uVig.value = 0.55;
-    const dist = this.camDist(4.6, 6.4); this.fog(8.5, 14);
+    const dist = this.camDist(4.6, this.cam.aspect > 1 ? 5.1 : 6.4); this.fog(10.5, 16);
     this.begin(dt, s.px, s.py - 0.6, dist, 0.92, s.beat, false, snap);
     const M = this.main, A = this.add, map = s.map, b = this.B, t = this.t, cx = this.camPos.x, cz = this.camPos.z;
-    const x0 = Math.floor(cx - 9), x1 = Math.ceil(cx + 9), y0 = Math.floor(cz - 13), y1 = Math.ceil(cz + 8);
+    const hw = this.cam.aspect > 1 ? 14 : 9, x0 = Math.floor(cx - hw), x1 = Math.ceil(cx + hw), y0 = Math.floor(cz - 13), y1 = Math.ceil(cz + 8);
     const tallC = new THREE.Color(b.tall).multiplyScalar(1.35).getHex(), at = (x, y) => (x < 0 || y < 0 || x >= map.w || y >= map.h ? T.TREE : map.t[y * map.w + x]);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const tt = at(x, y), h = hash(x, y, 3);
@@ -284,10 +284,11 @@ export class World {
   // ---------- the battle board ----------
   // v: { units: [{ frame, x, z, team, hp, shield, mana, star, size, flip, flash, lunge, cast, stun, burn, chill, boss, ghost, dead, elem }], bench: [{ frame, x, z, star, size }],
   //      hover: [c, r] | null, cells: 'mine' | null, drag: { frame, x, z, size } | null, beat, drop, cap: [n, max] }
-  boardCam() { const land = this.cam.aspect > 1; return { dist: this.camDist(3.5, land ? 6.3 : 7.4), tilt: 1.02, cz: land ? 0.95 : 1.05 }; }
+  // Frame the board between the two side columns of the HUD (side = the share of the width they take) with room below for the bench.
+  boardCam(side = 0.3, benchRows = 1) { const halfW = (COLS * HEX_W / 2 + 0.55) / Math.max(0.35, 1 - side), extra = (benchRows - 1) * 0.45; return { dist: this.camDist(halfW, 4.5 + extra), tilt: 0.9, cz: 1.05 + extra }; }
   drawBattle(v, dt) {
     const snap = this.mode !== 'battle'; this.mode = 'battle'; this.gu.uFlat.value = 1; this.final.uniforms.uVig.value = 0.7;
-    const c = this.boardCam(); this.fog(9, 15);
+    const c = this.boardCam(v.side, v.bench && v.benchN > 9 && v.bench.length > 9 ? 2 : 1); this.fog(11, 18);
     this.begin(dt, 0, c.cz, c.dist, c.tilt, v.beat, v.drop, snap);
     const M = this.main, A = this.add, b = this.B, t = this.t, hexS = HEX_W * 0.95 / 0.8;
     // the board
@@ -311,7 +312,7 @@ export class World {
   unit(u, v) {
     const M = this.main, A = this.add, t = this.t; if (u.dead) return;
     const f = this.frames[u.frame]; if (!f) return;
-    const size = u.size * 1.15, lx = u.lunge ? u.lunge * 0.09 * u.flip : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
+    const size = u.size * 1.04, lx = u.lunge ? u.lunge * 0.09 * u.flip : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
     let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0;
     if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
     A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
@@ -334,7 +335,7 @@ export class World {
   drawTitle(dt, frames) {
     const snap = this.mode !== 'title'; this.mode = 'title'; this.gu.uFlat.value = 1; this.final.uniforms.uVig.value = 0.75;
     const t = this.t, beat = Math.pow(1 - (t * 2) % 1, 3); this.fog(7, 13);
-    this.begin(dt, t * 0.9, 0.2, this.camDist(4.2, 5.4), 0.8, beat, false, snap);
+    const land = this.cam.aspect > 1; this.begin(dt, t * 0.9 + (land ? 1.5 : 0), land ? -1.5 : 0.2, this.camDist(4.2, land ? 4.6 : 5.4), 0.8, beat, false, snap);
     const cx = this.camPos.x, M = this.main, b = this.B;
     for (let i = -14; i <= 14; i++) { const x0 = Math.round(cx) + i; for (const row of [-2.6, -3.5, -4.5, -5.6, 2.9, 3.9]) { const h = hash(x0, row * 10, 2); if (h > (row < 0 ? 0.8 : 0.5)) continue; M.spr(h > 0.3 ? 'tree2' : b.tree, x0 + h, 0, row + h * 0.5, (row > 0 ? 0.55 : 0.75) + h * 0.4, 0xffffff, 0, h > 0.3 ? 1 : -1); } const h2 = hash(x0, 77); if (h2 > 0.6) M.spr('flower' + Math.floor(h2 * 30 % 3), x0, 0, (h2 - 0.8) * 9); if (h2 < 0.12) M.spr('tuft', x0, 0, 1.6 - h2 * 20, 0.8, 0x3f9a4a); }
     M.add('shadow', cx + 2.4, 0.02, 0.04, 0.8, 0.34, 0xffffff, 0, 0, 1); M.spr('npc0_0', cx + 2.4, Math.abs(Math.sin(t * 9)) * 0.1, 0, 1.1);

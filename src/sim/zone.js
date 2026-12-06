@@ -60,7 +60,12 @@ export function buildMap(seed) {
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = p.x + dx, y = p.y + dy; if (!inb(x, y) || !seen[idx(x, y)]) continue; const d = Math.hypot(dx, dy) + (t[idx(x, y)] === T.TALL ? 0 : 2); if (d < bd) { bd = d; best = { x, y }; } }
     if (best) { p.x = best.x; p.y = best.y; } else patches.splice(i, 1);
   }
-  return { w: W, h: H, t, main, side, corridors, patches, start: { x: main[0].x, y: main[0].y + 1 }, gate: { x: main[N - 1].x, y: main[N - 1].y - 1 } };
+  // The phone is held sideways, so the journey runs left to right: lay the finished map on its side.
+  const tw = H, th = W, tt = new Uint8Array(tw * th), turn = p => { const x = H - 1 - p.y, y = p.x; p.x = x; p.y = y; return p; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) tt[x * tw + (H - 1 - y)] = t[idx(x, y)];
+  const gate = turn({ x: main[N - 1].x, y: main[N - 1].y - 1 }); turn(start);
+  for (const m of [...main, ...side]) turn(m); for (const c of corridors) for (const p of c.cells) turn(p); for (const p of patches) turn(p);
+  return { w: tw, h: th, t: tt, main, side, corridors, patches, start, gate };
 }
 
 // 8-way A* over walkable tiles (no corner cutting). Returns [{x, y}] excluding the start, or null.

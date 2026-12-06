@@ -31,12 +31,12 @@ export function celebrate(scene, run, merges, done) {
     G.audio.sfx('fuse'); G.world.flash(col.c, 0.5); G.world.haptic(40);
     const rays = scene.add.image(m.cx, m.UH * 0.42, 'atlas', 'glow').setScale(14).setTint(col.c).setAlpha(0.5); c.add(rays);
     scene.tweens.add({ targets: rays, scale: 17, alpha: 0.25, duration: 700, yoyo: true, repeat: -1 });
-    txt(scene, c, m.cx, m.UH * 0.42 - 110, mg.star === 3 ? 'FINAL FORM!' : 'EVOLVED!', 30, C.gold, 0.5, 0.5, { bold: true });
+    txt(scene, c, m.cx, m.UH * 0.42 - 104, mg.star === 3 ? 'FINAL FORM!' : 'EVOLVED!', 30, C.gold, 0.5, 0.5, { bold: true });
     const spr = scene.add.image(m.cx, m.UH * 0.42, 'atlas', G.atlas.mon(mon)).setScale(1); c.add(spr);
-    scene.tweens.add({ targets: spr, scale: 6, duration: 420, ease: 'Back.Out' });
-    txt(scene, c, m.cx, m.UH * 0.42 + 96, spName(sp, mg.star), 22, col.css, 0.5, 0.5, { bold: true });
-    txt(scene, c, m.cx, m.UH * 0.42 + 120, '★'.repeat(mg.star) + '  three became one', 13, C.dim);
-    btn(scene, c, m.cx, m.UH * 0.42 + 170, 150, 38, 'WONDERFUL', () => { c.close(); next(); }, { fill: 0x2a4a30, border: 0xa7f070 });
+    scene.tweens.add({ targets: spr, scale: 5, duration: 420, ease: 'Back.Out' });
+    txt(scene, c, m.cx, m.UH * 0.42 + 84, spName(sp, mg.star), 22, col.css, 0.5, 0.5, { bold: true });
+    txt(scene, c, m.cx, m.UH * 0.42 + 106, '★'.repeat(mg.star) + '  three became one', 13, C.dim);
+    btn(scene, c, m.cx, Math.min(m.UH - m.bot - 26, m.UH * 0.42 + 150), 150, 38, 'WONDERFUL', () => { c.close(); next(); }, { fill: 0x2a4a30, border: 0xa7f070 });
   };
   next();
 }
@@ -52,15 +52,17 @@ export function settle(run) {
 }
 export function endRun(scene, run, o = {}) {
   const earned = settle(run); G.run = null;
-  const s = sheet(scene, run.won ? 'EXPEDITION COMPLETE' : o.quit ? 'EXPEDITION ABANDONED' : 'THE CHORUS FALLS SILENT', { h: 400, modal: true, color: run.won ? C.gold : C.red, border: run.won ? 0xffcd75 : 0xff5c7a });
+  const s = sheet(scene, run.won ? 'EXPEDITION COMPLETE' : o.quit ? 'EXPEDITION ABANDONED' : 'THE CHORUS FALLS SILENT', { w: 600, h: 286, modal: true, color: run.won ? C.gold : C.red, border: run.won ? 0xffcd75 : 0xff5c7a }), L = s.L, R = s.R;
   G.audio.sfx(run.won ? 'levelup' : 'die');
   const rows = [['Zones cleared', run.stats.zones], ['Battles won', `${run.stats.wins} / ${run.stats.battles}`], ['Creatures befriended', run.stats.caught], ['Evolutions', run.stats.merges], ['New to the codex', run.stats.newSpecies], ['Gold earned', run.stats.gold], ['Ascension', run.asc]];
-  rows.forEach(([k, v], i) => { txt(scene, s.c, s.x + 8, s.y + 14 + i * 24, k, 13, C.dim, 0, 0.5); txt(scene, s.c, s.x + s.w - 8, s.y + 14 + i * 24, String(v), 14, C.text, 1, 0.5, { bold: true }); });
-  run.party.filter(m => m.slot).slice(0, 8).forEach((mm, i) => monTile(scene, s.c, s.x + 22 + i * 40, s.y + 204, mm, 36));
-  panel(scene, s.c, s.cx, s.y + 262, s.w, 44, 0x2a2650, 0xffcd75);
-  txt(scene, s.c, s.cx, s.y + 262, `+${earned} RENOWN`, 22, C.gold, 0.5, 0.5, { bold: true });
-  if (run.newAsc) txt(scene, s.c, s.cx, s.y + 296, `Ascension ${save.maxAsc} unlocked`, 12, C.pink);
-  btn(scene, s.c, s.cx, s.y + s.h - 20, 180, 38, 'HOME', () => { s.close(); scene.scene.start('title'); }, { fill: 0x2a4a30, border: 0xa7f070 });
+  rows.forEach(([k, v], i) => { txt(scene, s.c, L.x + 4, s.y + 12 + i * 22, k, 13, C.dim, 0, 0.5); txt(scene, s.c, L.x + L.w - 4, s.y + 12 + i * 22, String(v), 14, C.text, 1, 0.5, { bold: true }); });
+  txt(scene, s.c, R.x, s.y + 8, 'YOUR LAST CHORUS', 10, C.dim, 0, 0.5);
+  const team = run.party.filter(m => m.slot).slice(0, 8), pitch = R.w / 8;
+  team.forEach((mm, i) => monTile(scene, s.c, R.x + pitch / 2 + i * pitch, s.y + 36, mm, Math.min(34, pitch - 2)));
+  panel(scene, s.c, R.cx, s.y + 92, R.w, 44, 0x2a2650, 0xffcd75);
+  txt(scene, s.c, R.cx, s.y + 92, `+${earned} RENOWN`, 22, C.gold, 0.5, 0.5, { bold: true });
+  if (run.newAsc) txt(scene, s.c, R.cx, s.y + 128, `Ascension ${save.maxAsc} unlocked`, 12, C.pink);
+  btn(scene, s.c, R.cx, s.y + s.h - 22, 180, 38, 'HOME', () => { s.close(); scene.scene.start('title'); }, { fill: 0x2a4a30, border: 0xa7f070 });
   return s;
 }
 export const zoneTitle = run => `${run.zi + 1} · ${BIOMES[run.z.biome].name}${run.zi >= TUNE.zones ? ' (deep)' : ''}`;

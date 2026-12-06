@@ -72,7 +72,7 @@ export function genZone(run) {
   const free = (x, y) => walkable(map.t[y * map.w + x]) && !z.ents.some(e => Math.abs(e.x - x) < 2 && Math.abs(e.y - y) < 2);
   const spotIn = (room, wantPath) => { for (let k = 0; k < 60; k++) { const a = r() * 6.28, d = r.range(0.2, 0.85) * room.rad, x = Math.round(room.x + Math.cos(a) * d), y = Math.round(room.y + Math.sin(a) * d); const tt = map.t[y * map.w + x]; if (free(x, y) && (wantPath || tt !== T.PATH)) return { x, y }; } return { x: room.x + 1, y: room.y }; };
   // camp beside the trailhead, the warden at the far end
-  ent('camp', map.main[0].x - 1, map.main[0].y - 1, {});
+  ent('camp', map.main[0].x, map.main[0].y - 2, {});
   ent('warden', map.gate.x, map.gate.y, { mons: null });
   // side glades: shrine in one, chests in the others
   const sides = r.shuffle(map.side), nChest = Math.max(1, sides.length - 1) + (run.relics.includes('compass') ? 1 : 0);
@@ -82,7 +82,7 @@ export function genZone(run) {
   const names = r.shuffle(RIVAL_NAMES);
   map.corridors.forEach((c, i) => { if (i === 0 || !c.cells.length) return; const p = c.cells[Math.floor(c.cells.length / 2)]; ent('rival', p.x, p.y, { name: names[i], look: r.int(0, 5), theme: r.chance(0.6) ? r.pick(B.elems) : r.pick(ALL_TRAITS), tier: i, line: r.pick(RIVAL_LINES) }); });
   // wild packs in the tall grass, nearest the trailhead first: they grow as you go
-  const patches = map.patches.slice().sort((a, b) => b.y - a.y), nP = patches.length, [lo, hi] = zi(TUNE.packN, zi_);
+  const patches = map.patches.slice().sort((a, b) => a.x - b.x), nP = patches.length, [lo, hi] = zi(TUNE.packN, zi_);
   patches.forEach((p, i) => {
     const f = nP > 1 ? i / (nP - 1) : 0, n = Math.round(lo + (hi - lo) * f), lvl = base + Math.floor(2.4 * f), alpha = !p.room?.main && r.chance(0.5) && zi_ > 0, mons = [], lead = speciesPool(run, r, zi(TUNE.wildOdds, zi_), B);
     for (let k = 0; k < n + (alpha ? 1 : 0); k++) { const sp = k === 0 || r.chance(0.3) ? lead : speciesPool(run, r, zi(TUNE.wildOdds, zi_), B); mons.push(makeMon(r, sp, { lvl: lvl + (alpha ? 1 : 0), star: k === 0 && alpha ? Math.max(2, foeStar(run, r)) : zi_ === 0 ? 1 : foeStar(run, r), aspectP: alpha && k === 0 ? 0.6 : TUNE.aspect + 0.01 * zi_ })); }

@@ -45,7 +45,7 @@ async function boot() {
   let rt = 0;
   const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { G.world.resize(); game.scale.setZoom(1 / dpr()); game.scale.resize(Math.round(window.innerWidth * dpr()), Math.round(window.innerHeight * dpr())); const st = game.canvas.style; st.width = window.innerWidth + 'px'; st.height = window.innerHeight + 'px'; }, 60); };
   window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
-  const unlock = () => G.audio.unlock();
+  const unlock = () => { G.audio.unlock(); try { const p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (p && p.catch) p.catch(() => {}); } catch (e) { /* only installed or fullscreen apps may lock */ } };
   window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); window.addEventListener('touchend', unlock);
   document.addEventListener('visibilitychange', () => { G.hidden = document.hidden; if (G.audio.ctx) { document.hidden ? G.audio.ctx.suspend() : G.audio.ctx.resume(); } });
   document.addEventListener('contextmenu', e => e.preventDefault());

@@ -1,5 +1,6 @@
-// Tiny Phaser UI toolkit. Layout is in design units: the root container is scaled so a 360-wide column always fits.
-import { ELEM, CLASS, RARITY_C } from '../data/core.js';
+// Tiny Phaser UI toolkit. Layout is in design units for a phone held sideways: the root container is scaled so
+// a 640 x 360 stage always fits, and anything wider or taller than that is extra room.
+import { ELEM, TRAIT, RARITY_C } from '../data/core.js';
 import { getSpecies, spName } from '../data/species.js';
 export const G = { world: null, audio: null, atlas: null, game: null, cond: null, run: null };
 export const FONT = '"Pixelify Sans", ui-monospace, monospace';
@@ -12,8 +13,8 @@ function insets() {
   const cs = getComputedStyle(probe); return { t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0, r: parseFloat(cs.paddingRight) || 0 };
 }
 export function metrics(scene) {
-  const W = scene.scale.width, H = scene.scale.height, S = Math.min(W / 360, H / 600), k = W / window.innerWidth / S, i = insets();
-  return { W, H, S, UW: W / S, UH: H / S, cx: W / S / 2, top: i.t * k, bot: i.b * k, px: 1 / (S * (window.innerWidth / W)) };
+  const W = scene.scale.width, H = scene.scale.height, S = Math.min(W / 640, H / 360), k = W / window.innerWidth / S, i = insets();
+  return { W, H, S, UW: W / S, UH: H / S, cx: W / S / 2, cy: H / S / 2, top: i.t * k, bot: i.b * k, left: i.l * k, right: i.r * k, px: 1 / (S * (window.innerWidth / W)) };
 }
 export function makeRoot(scene) { const m = metrics(scene); scene.m = m; const r = scene.add.container(0, 0).setScale(m.S); scene.root = r; return r; }
 // css px on screen -> design units, and back
@@ -74,7 +75,7 @@ export function monTile(scene, parent, x, y, mon, size = 44, o = {}) {
 }
 export const monName = mon => { const sp = getSpecies(mon.sp); return (mon.shiny ? '✦ ' : '') + (mon.aspect ? ELEM[mon.aspect].name + ' ' : '') + spName(sp, mon.star); };
 export function traitChip(scene, parent, x, y, trait, count, tierIdx, o = {}) {
-  const D = ELEM[trait] || CLASS[trait], c = scene.add.container(x, y), g = scene.add.graphics(), on = tierIdx >= 0, w = o.w || 50;
+  const D = TRAIT[trait], c = scene.add.container(x, y), g = scene.add.graphics(), on = tierIdx >= 0, w = o.w || 50;
   box(g, 0, -9, w, 18, on ? 0x2a2650 : 0x17152a, on ? D.c : 0x3a3658, on ? 1 : 0.85); c.add(g);
   c.add(scene.add.image(9, 0, 'atlas', D.icon).setTint(on ? D.c : 0x7a769a));
   c.add(txt(scene, null, 18, 0, o.label ?? String(count), 11, on ? C.text : C.dim, 0, 0.5, { bold: on }));

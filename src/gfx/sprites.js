@@ -59,6 +59,7 @@ const G = {
 };
 const ICON = {
   e_fire: 'flame', e_nature: 'leaf', e_volt: 'bolt', e_steel: 'gear', e_frost: 'flake', e_arcane: 'star', e_void: 'rift',
+  t_pack: 'paw', t_sky: 'feather', t_titan: 'horn', t_spirit: 'moon',
   c_bulwark: 'shield', c_striker: 'sword', c_stalker: 'fang', c_seer: 'eye', c_ranger: 'bow', c_mender: 'plus',
   i_fang: 'fang', i_claw: 'claw', i_hide: 'hide', i_shell: 'shell', i_talisman: 'talisman', i_orb: 'orb', i_bell: 'bell', i_eye: 'eye', i_collar: 'collar', i_seed: 'seed',
   r_tent: 'tent', r_heart: 'heart', r_gourd: 'coin', r_whistle: 'horn', r_clover: 'leaf', r_metro: 'note', r_encore: 'sound', r_horn: 'horn', r_scale: 'shield', r_moon: 'moon', r_stone: 'sword', r_lens: 'eye',
