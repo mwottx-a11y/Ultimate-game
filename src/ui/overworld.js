@@ -30,7 +30,7 @@ export class WorldScene extends Phaser.Scene {
     this.input.on('pointerdown', (p, over) => { if (over.length || this.modals) return; this.down = { x: p.x, y: p.y, t: this.time.now, id: p.id }; });
     this.input.on('pointermove', p => { if (this.down && p.id === this.down.id && p.isDown && (this.time.now - this.down.t > 170 || Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14 * this.m.S)) this.steer = toCss(this, p.x, p.y); });
     this.input.on('pointerup', p => { if (!this.down || p.id !== this.down.id) return; const d = this.down; this.down = null; if (this.steer) { this.steer = null; return; } if (!this.modals && Math.hypot(p.x - d.x, p.y - d.y) < 14 * this.m.S) this.tapAt(toCss(this, p.x, p.y)); });
-    this.scale.on('resize', this.onResize = () => this.build()); this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); this.savePos(); keep(this.run); });
+    this.scale.on('resize', this.onResize = () => this.build()); this.left = false; this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); if (!this.left && G.run === run && !run.over) { this.savePos(); keep(run); } });
     if (data.fresh) this.banner(zoneTitle(run), BIOMES[run.z.biome].elems.map(e => ELEM[e].name).join(' and ') + ' creatures live here');
     else if (data.retreat) toast(this, 'You fall back to camp', C.red);
     else if (data.rankUp) toast(this, `Rank ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan);
@@ -39,7 +39,7 @@ export class WorldScene extends Phaser.Scene {
   view(e) {
     const v = { e, id: e.id, kind: e.kind, x: e.x, y: e.y, dx: e.x, dy: e.y, done: e.done, flip: 1, near: false, alert: false, still: true, look: e.look || 0, alpha: !!e.alpha, wait: Math.random() * 2, tx: e.x, ty: e.y, cool: false };
     if (e.kind === 'pack') { const ms = e.mons.slice().sort((a, b) => monPower(b) - monPower(a)); v.frame = G.atlas.mon(ms[0]); v.frame2 = ms[1] ? G.atlas.mon(ms[1]) : null; v.elem = getSpecies(ms[0].sp).elem; }
-    if (e.kind === 'warden') v.frame = G.atlas.monSp(wardenOf(this.run).boss, this.run.zi >= 3 ? 3 : 2);
+    if (e.kind === 'warden') v.frame = G.atlas.monSp(wardenOf(this.run).boss, this.run.zi >= 4 ? 3 : 2);
     return v;
   }
   dist(v) { return Math.hypot(v.dx - this.px, v.dy - this.py); }
@@ -200,11 +200,11 @@ export class WorldScene extends Phaser.Scene {
   }
   camp(v) {
     const run = this.run; if (!run.z.shop) rollShop(run);
-    const sh = run.z.shop, s = sheet(this, 'CAMP', { h: 500, onClose: () => { syncMix(run); this.hud(); keep(run); }, color: '#ffa04d', border: 0xffa04d }), c = s.c, redo = () => { s.close(); this.camp(v); };
+    const sh = run.z.shop, s = sheet(this, 'CAMP', { h: 540, onClose: () => { syncMix(run); this.hud(); keep(run); }, color: '#ffa04d', border: 0xffa04d }), c = s.c, redo = () => { s.close(); this.camp(v); };
     txt(this, c, s.x + s.w - 34, s.y - 18, `${run.gold} gold`, 14, C.gold, 1, 0.5, { bold: true });
     txt(this, c, s.x, s.y + 6, `Up to ${teamCap(run)} fight, ${run.party.length} travel with you. Interest: +1 gold per 10 saved.`, 9, C.dim, 0, 0.5);
     sh.mons.forEach((mn, i) => {
-      const x = s.x + s.w * (i + 0.5) / 4, y = s.y + 48;
+      const x = s.x + s.w * (i + 0.5) / 4, y = s.y + 58;
       if (!mn) { const g = this.add.graphics(); box(g, x - 30, y - 30, 60, 60, 0x141226, 0x2a2844); c.add(g); txt(this, c, x, y, 'sold', 10, '#3a3658'); return; }
       const own = run.party.filter(p => p.sp === mn.sp && p.star === mn.star).length, t = monTile(this, c, x, y, mn, 60, { border: own >= 2 ? 0xffd24d : undefined }); tap(this, t, 60, 60, () => monCard(this, mn));
       txt(this, c, x, y + 38, monName(mn).slice(0, 12), 10, C.text);
@@ -214,10 +214,10 @@ export class WorldScene extends Phaser.Scene {
         const mg = shop.mon(run, i); if (!mg) { G.audio.sfx('deny'); return; } redo(); if (mg.length) celebrate(this, run, mg);
       }, { size: 13, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', icon: 'coin', iconScale: 1, iconTint: 0xffcd75 }).setDisabled(run.gold < monPrice(mn));
     });
-    let y = s.y + 134;
+    let y = s.y + 146;
     sh.items.forEach((it, i) => { if (it) itemRow(this, c, s.x, y + i * 34, s.w, it, () => itemCard(this, it, [{ label: `BUY ${TUNE.itemPrice[it.rar]}g`, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', cb: () => { if (!shop.item(run, i)) { G.audio.sfx('deny'); toast(this, 'Not enough gold', C.red); } redo(); } }]), { right: TUNE.itemPrice[it.rar] + 'g' }); else { const g = this.add.graphics(); box(g, s.x, y + i * 34, s.w, 30, 0x141226, 0x2a2844); c.add(g); txt(this, c, s.cx, y + i * 34 + 15, 'sold', 10, '#3a3658'); } });
-    y += 3 * 34 + 20;
-    const cell = (i, label, sub, price, icon, tint, cb, off) => { const bw = (s.w - 16) / 3, x = s.x + bw / 2 + (i % 3) * (bw + 8), yy = y + Math.floor(i / 3) * 62; const b = btn(this, c, x, yy, bw, 38, `${price}g`, () => { if (cb() === false || cb.failed) G.audio.sfx('deny'); redo(); }, { size: 13, icon, iconScale: 2, iconTint: tint, fill: 0x2a2650, sfx: 'buy' }); b.setDisabled(off || run.gold < price); txt(this, c, x, yy + 27, label, 10, C.text); if (sub) txt(this, c, x, yy - 26, sub, 9, C.dim); };
+    y += 3 * 34 + 34;
+    const cell = (i, label, sub, price, icon, tint, cb, off) => { const bw = (s.w - 16) / 3, x = s.x + bw / 2 + (i % 3) * (bw + 8), yy = y + Math.floor(i / 3) * 70; const b = btn(this, c, x, yy, bw, 38, `${price}g`, () => { if (cb() === false || cb.failed) G.audio.sfx('deny'); redo(); }, { size: 13, icon, iconScale: 2, iconTint: tint, fill: 0x2a2650, sfx: 'buy' }); b.setDisabled(off || run.gold < price); txt(this, c, x, yy + 27, label, 10, C.text); if (sub) txt(this, c, x, yy - 26, sub, 9, C.dim); };
     CHARMS.forEach((ch, i) => cell(i, ch.name, `have ${run.charms[ch.id]}`, ch.price, ch.icon, undefined, () => shop.charm(run, ch.id)));
     cell(3, 'Sweetroot (+1 level)', `have ${run.roots}`, TUNE.rootPrice, 'sweetroot', undefined, () => shop.root(run));
     cell(4, 'Mend a heart', `${run.hearts}/${run.maxHearts}`, TUNE.healPrice, 'heart', 0xff5c7a, () => shop.heal(run), run.hearts >= run.maxHearts);
@@ -232,7 +232,7 @@ export class WorldScene extends Phaser.Scene {
     const next = run.zi + 1 < TUNE.zones ? BIOMES[run.order[run.zi + 1]].name : 'the deep wilds, where nothing is the same twice';
     txt(this, s.c, s.x + 4, s.y + 4, final ? 'Five lands, five wardens, one chorus: yours. You can go home a legend, or walk on into the deep wilds, where the lands shuffle and the foes keep growing.' : `Beyond the gate lies ${next}. You cannot come back.`, 12, C.text, 0, 0, { wrap: s.w - 8 });
     if (left + chests) txt(this, s.c, s.x + 4, s.y + 86, `Still here: ${left ? left + ' wild pack' + (left > 1 ? 's' : '') : ''}${left && chests ? ', ' : ''}${chests ? chests + ' unopened find' + (chests > 1 ? 's' : '') : ''}.`, 11, C.pink, 0, 0, { wrap: s.w - 8 });
-    const bw = (s.w - 8) / 2, by = s.y + s.h - 20, go = () => { s.close(); nextZone(run); keep(run); zoneSong(run); G.audio.sfx('wave'); G.world.flash(0xffffff, 0.8); this.scene.restart({ fresh: true }); };
+    const bw = (s.w - 8) / 2, by = s.y + s.h - 20, go = () => { s.close(); this.left = true; nextZone(run); keep(run); zoneSong(run); G.audio.sfx('wave'); G.world.flash(0xffffff, 0.8); this.scene.restart({ fresh: true }); };
     if (final) { btn(this, s.c, s.x + bw / 2, by, bw, 36, 'GO HOME', () => { s.close(); endRun(this, run); }, { fill: 0x2a4a30, border: 0xa7f070 }); btn(this, s.c, s.x + bw * 1.5 + 8, by, bw, 36, 'GO DEEPER', go, { fill: 0x3a2040, border: 0xff5ccd }); }
     else { btn(this, s.c, s.x + bw / 2, by, bw, 36, 'STAY', () => s.close(), {}); btn(this, s.c, s.x + bw * 1.5 + 8, by, bw, 36, 'TRAVEL ON', go, { fill: 0x2a4a30, border: 0xa7f070 }); }
   }

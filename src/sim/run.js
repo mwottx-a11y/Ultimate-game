@@ -11,14 +11,14 @@ import { buildMap, BIOMES, T, walkable, MAP_W } from './zone.js';
 export const TUNE = {
   hearts: 5, startGold: 4, startCharms: 5, benchCap: 8, zones: 5,
   packN: [[1, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]],
-  rivalN: [3, 4, 5, 6, 7, 8], wardenN: [4, 5, 6, 7, 8, 9],
+  rivalN: [3, 4, 5, 6, 7, 8], wardenN: [3, 4, 5, 6, 7, 8],
   wildOdds: [[70, 25, 5, 0, 0], [45, 35, 17, 3, 0], [28, 32, 28, 10, 2], [18, 25, 32, 19, 6], [10, 18, 32, 28, 12]],
   shopOdds: [[75, 25, 0, 0, 0], [60, 30, 10, 0, 0], [45, 33, 20, 2, 0], [30, 35, 27, 7, 1], [20, 30, 33, 14, 3], [12, 20, 33, 25, 10]],
-  monPrice: [0, 3, 5, 8, 12, 18], itemPrice: [4, 7, 12, 20, 36, 60], reroll: 2, xpPrice: 4, xpBuy: 4, healPrice: 6, rootPrice: 5,
-  rankNeed: [0, 4, 8, 14, 22, 34], maxRank: 6,
+  monPrice: [0, 3, 5, 8, 12, 18], itemPrice: [4, 7, 12, 20, 36, 60], reroll: 2, xpPrice: 5, xpBuy: 3, healPrice: 6, rootPrice: 5,
+  rankNeed: [0, 10, 22, 36, 52, 70], maxRank: 6,
   foeStar2: [0.04, 0.2, 0.4, 0.6, 0.8, 0.9], foeStar3: [0, 0, 0.03, 0.1, 0.22, 0.35],
-  foeMul: [0.72, 1.0, 1.25, 1.45, 1.65],                 // by zone: early zones are gentler than the numbers say
-  deepMul: 0.14, ascMul: 0.09,
+  foeMul: [0.75, 1.05, 1.32, 1.52, 1.68],                 // by zone: early zones are gentler than the numbers say
+  deepMul: 0.14, ascMul: 0.05,
   aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
 };
 export const hooks = { seen() {}, caught() {} };
@@ -139,8 +139,8 @@ export function foeTeam(run, e) {
       for (let k = 0; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const pool = themed.filter(id => SPECIES[id].cost <= cost && !mons.some(m => m.sp === id)); const sp = pool.length && r.chance(0.75) ? r.weighted(pool, id => SPECIES[id].cost) : speciesPool(run, r, odds, B); mons.push(makeMon(r, sp, { lvl: base + e.tier, star: foeStar(run, r), aspectP: 0.05, shiny: false })); }
     } else {
       const W = wardenOf(run), n = zi(TUNE.wardenN, z), el = getSpecies(W.boss).elem, pool = SPECIES_IDS.filter(id => B.elems.includes(SPECIES[id].elem) && id !== W.boss);
-      mons.push(makeMon(r, W.boss, { lvl: base + 3, star: z >= 3 ? 3 : 2, aspect: z >= 2 ? r.pick(B.elems.filter(x => x !== el).concat(z >= 4 ? ['fire'] : [])) : null, shiny: false, quirks: ['hardy'] })); mons[0].boss = true;
-      for (let k = 1; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const p = pool.filter(id => SPECIES[id].cost <= Math.max(2, cost) && !mons.some(m => m.sp === id)); mons.push(makeMon(r, p.length ? r.weighted(p, id => SPECIES[id].cost) : speciesPool(run, r, odds, B), { lvl: base + 2, star: Math.max(z >= 1 ? 2 : 1, foeStar(run, r) - (z < 3 ? 1 : 0)), aspectP: 0.1, shiny: false })); }
+      mons.push(makeMon(r, W.boss, { lvl: base + 3, star: z >= 4 ? 3 : 2, aspect: z >= 2 ? r.pick(B.elems.filter(x => x !== el).concat(z >= 4 ? ['fire'] : [])) : null, shiny: false, quirks: ['hardy'] })); mons[0].boss = true;
+      for (let k = 1; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const p = pool.filter(id => SPECIES[id].cost <= Math.max(2, cost) && !mons.some(m => m.sp === id)); mons.push(makeMon(r, p.length ? r.weighted(p, id => SPECIES[id].cost) : speciesPool(run, r, odds, B), { lvl: base + 2, star: Math.max(z >= 2 ? 2 : 1, foeStar(run, r) - (z < 3 ? 1 : 0)), aspectP: 0.1, shiny: false })); }
     }
     e.mons = mons;
   }

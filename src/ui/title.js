@@ -4,7 +4,7 @@ import { G, C, makeRoot, clear, txt, btn, panel, box, tap, monTile, traitChip, s
 import { sheet, confirm, monCard } from './panels.js';
 import { zoneSong } from './common.js';
 import { save, persist, loadRun, clearRun, saveRun, metaLvl, buyMeta, resetSave } from '../save.js';
-import { newRun } from '../sim/run.js';
+import { newRun, TUNE } from '../sim/run.js';
 import { SPECIES, SPECIES_IDS, STARTERS, getSpecies, spName, abilityText } from '../data/species.js';
 import { ELEM, CLASS, RARITY_CSS } from '../data/core.js';
 import { META } from '../data/relics.js';
@@ -66,7 +66,7 @@ export class TitleScene extends Phaser.Scene {
       txt(this, info, s.x + 92, y0 + 54, `${sp.ab.name}: ${abilityText(sp.ab, 1)}`, 10, C.text, 0, 0, { wrap: s.w - 100 });
       txt(this, info, s.x + 8, y0 + 106, `Grows into ${sp.names[1]}, then ${sp.names[2]}. Find two more ${sp.names[0]}s to evolve it.`, 10, C.dim, 0, 0, { wrap: s.w - 16 });
       if (save.maxAsc > 0) {
-        txt(this, info, s.cx, y0 + 170, `ASCENSION ${asc}`, 14, asc ? C.pink : C.dim, 0.5, 0.5, { bold: true }); txt(this, info, s.cx, y0 + 186, asc ? `Foes +${asc * 9}% · Renown +${asc * 25}%` : 'The standard expedition', 10, C.dim);
+        txt(this, info, s.cx, y0 + 170, `ASCENSION ${asc}`, 14, asc ? C.pink : C.dim, 0.5, 0.5, { bold: true }); txt(this, info, s.cx, y0 + 186, asc ? `Foes +${Math.round(asc * TUNE.ascMul * 100)}% · Renown +${asc * 25}%` : 'The standard expedition', 10, C.dim);
         btn(this, info, s.cx - 90, y0 + 172, 34, 28, '−', () => { asc = Math.max(0, asc - 1); show(); }, {}); btn(this, info, s.cx + 90, y0 + 172, 34, 28, '+', () => { asc = Math.min(save.maxAsc, asc + 1); show(); }, {});
       }
     };

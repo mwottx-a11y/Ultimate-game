@@ -133,7 +133,7 @@ export class World {
     const gl = r.getContext();
     this.direct = !(r.capabilities.isWebGL2 !== false && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')));
     this.composer = new EffectComposer(r); this.composer.addPass(new RenderPass(this.scene, this.cam));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.82); this.composer.addPass(this.bloom);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.5, 0.9); this.composer.addPass(this.bloom);
     this.final = new ShaderPass(FINAL); this.composer.addPass(this.final);
     this.parts = []; this.rings = []; this.beams = []; this.nums = []; this.shots = []; this.pops = [];
     this.shakeA = 0; this.flashA = 0; this.flashC = new THREE.Color(1, 1, 1); this.t = 0; this.center = new THREE.Vector3(); this.camPos = new THREE.Vector3(); this.mode = '';
@@ -166,7 +166,7 @@ export class World {
   ring(x, z, r, color, dur = 0.4) { this.rings.push({ x, z, r, color, t: 0, dur }); }
   beam(x1, z1, x2, z2, color, w = 0.3, dur = 0.25, y = 0.6) { this.beams.push({ x1, z1, x2, z2, color, w, t: 0, dur, y }); }
   bolt(x1, z1, x2, z2, color) { let px = x1, pz = z1; const n = 4; for (let i = 1; i <= n; i++) { const k = i / n, jx = i < n ? (Math.random() - 0.5) * 0.5 : 0, jz = i < n ? (Math.random() - 0.5) * 0.5 : 0, nx = x1 + (x2 - x1) * k + jx, nz = z1 + (z2 - z1) * k + jz; this.beam(px, pz, nx, nz, color, 0.14, 0.22, 0.7); px = nx; pz = nz; } }
-  num(x, z, v, color, big, y = 1.2) { if (this.nums.length < 40) this.nums.push({ x: x + (Math.random() - 0.5) * 0.4, z, v: Math.max(1, Math.round(v)), color, big, t: 0, y }); }
+  num(x, z, v, color, big, y = 1.2) { if (this.nums.length < 26) this.nums.push({ x: x + (Math.random() - 0.5) * 0.4, z, v: Math.max(1, Math.round(v)), color, big, t: 0, y }); }
   pop(frame, x, z, color, o = {}) { this.pops.push({ frame, x, z, color, t: 0, dur: o.dur || 0.5, y: o.y ?? 1.2, size: o.size || 0.6, rise: o.rise ?? 1 }); }
   shot(x1, z1, x2, z2, color, dur, o = {}) { this.shots.push({ x1, z1, x2, z2, color, t: -(o.delay || 0), dur, big: o.big, arc: o.arc ?? 0.5 }); }
   shake(a) { if (this.opts.shake) this.shakeA = Math.min(1.2, Math.max(this.shakeA, a)); }
@@ -185,7 +185,7 @@ export class World {
     this.final.uniforms.uFlash.value.set(this.flashC.r, this.flashC.g, this.flashC.b, this.flashA);
     this.final.uniforms.uDrop.value += ((drop ? 1 : 0) - this.final.uniforms.uDrop.value) * Math.min(1, dt * 6);
     if (dt > 0) { this.slow = (this.slow || 0) * 0.98 + (dt > 0.034 ? 0.02 : 0); if (this.slow > 0.7 && this.t > 8) this.autoLow = true; }
-    this.bloom.enabled = !!this.opts.bloom && !this.autoLow; this.bloom.strength = 0.5 + beat * 0.1 + (drop ? 0.25 : 0);
+    this.bloom.enabled = !!this.opts.bloom && !this.autoLow; this.bloom.strength = 0.4 + beat * 0.08 + (drop ? 0.25 : 0);
     this.main.begin(); this.add.begin();
   }
   drawFx(dt) {
@@ -210,7 +210,7 @@ export class World {
     for (let i = this.pops.length - 1; i >= 0; i--) { const p = this.pops[i]; p.t += dt; if (p.t >= p.dur) { this.pops.splice(i, 1); continue; } const q = p.t / p.dur, sc = p.size * (q < 0.15 ? 0.5 + q / 0.3 : 1) * (q > 0.8 ? (1 - q) * 5 : 1); A.add(p.frame, p.x, p.y + q * p.rise, p.z, sc, sc, p.color, 1.5); }
     for (let i = this.nums.length - 1; i >= 0; i--) {
       const n = this.nums[i]; n.t += dt; if (n.t > 0.6) { this.nums.splice(i, 1); continue; }
-      const s = String(n.v), sc = (n.big ? 0.5 : 0.32) * (n.t < 0.08 ? 1.5 : n.t > 0.45 ? (0.6 - n.t) / 0.15 : 1), w = sc * 0.72, y = n.y + n.t * 1.6;
+      const s = String(n.v), sc = (n.big ? 0.4 : 0.27) * (n.t < 0.08 ? 1.5 : n.t > 0.45 ? (0.6 - n.t) / 0.15 : 1), w = sc * 0.72, y = n.y + n.t * 1.6;
       for (let k = 0; k < s.length; k++) M.add('d' + s[k], n.x + (k - (s.length - 1) / 2) * w * 0.82, y, n.z + 0.3, w, sc, n.color);
     }
   }
