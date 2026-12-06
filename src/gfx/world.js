@@ -303,6 +303,7 @@ export class World {
     if (v.bench) { for (let i = 0; i < v.benchN; i++) { const q = v.benchPos(i); M.add('disc', q.x, 0.03, q.z, 0.74, 0.5, i < v.bench.length ? 0x2a3650 : 0x1c2433, 0, 0, 1); } for (const u of v.bench) if (!u.hidden) this.mon(u.frame, u.x, 0, u.z, u.size * 1.0, { bob: 0 }); }
     for (const u of v.units) this.unit(u, v);
     if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35); }
+    if (v.mark) { const k = 1.5 + 0.12 * Math.sin(t * 8); A.add('ringthin', v.mark.x, 0.07, v.mark.z, k, k, 0xff3355, 1.4, t * 3, 1); A.add('ringthin', v.mark.x, 0.08, v.mark.z, k * 0.7, k * 0.7, 0xffffff, 0.8, -t * 3, 1); M.spr('g_bang', v.mark.x, v.mark.top || 1.9, v.mark.z, 0.8, 0xff3355); }
     if (v.drop) { A.add('ring', 0, 0.08, 1.5, 9 + v.beat, 9 + v.beat, 0xff5ccd, 0.5, t, 1); }
     this.motes(0, 0, 14, 12, 22);
     this.drawFx(dt); this.finish();

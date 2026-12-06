@@ -46,7 +46,7 @@ for (let i = 0; i < runs; i++) {
   const run = newRun({ seed: 1000 + i * 7919, starter: STARTERS[i % STARTERS.length], asc });
   let safety = 0;
   while (!run.over && safety++ < 40) {
-    const z = run.z, order = z.ents.filter(e => e.kind !== 'camp' && e.kind !== 'warden').sort((a, b) => b.y - a.y); let k = 0;
+    const z = run.z, order = z.ents.filter(e => e.kind !== 'camp' && e.kind !== 'warden').sort((a, b) => b.y - a.y); let k = 0; camp(run);
     for (const e of order) {
       if (run.over) break; if (++k === Math.ceil(order.length / 2)) camp(run);
       if (e.kind === 'chest') openChest(run, e);

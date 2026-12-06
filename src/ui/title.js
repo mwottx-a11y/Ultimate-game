@@ -141,7 +141,7 @@ export function howTo(scene, done) {
   const s = sheet(scene, 'HOW TO PLAY', { h: 440, onClose: done }), L = [
     ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Wild packs roam the tall grass, rivals guard the road, and a Warden bars the way to the next land.'],
     ['sword', 0xff5c7a, 'FIELD A TEAM', 'Before each fight, drag creatures onto your half of the board. They fight on their own. Tanks in front, shooters behind.'],
-    ['note', 0xff5ccd, 'HIT THE DROP', 'Damage fills the meter. Tap DROP and your whole team speeds up while the band lets loose.'],
+    ['note', 0xff5ccd, 'HIT THE DROP', 'Damage fills the meter. Tap DROP and your whole team speeds up while the band lets loose. Tap a foe to mark it as the target.'],
     ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them. Three of the same creature merge into its next form.'],
     ['star', 0xffcd75, 'BUILD A CHORUS', 'Creatures sharing an element or a class wake a trait. Your team also decides what the band plays.'],
     ['heart', 0xff5c7a, 'HEARTS', 'A lost fight costs a heart. Lose them all and the expedition ends. Renown carries over, always.'],

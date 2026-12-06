@@ -16,7 +16,8 @@ team on a hex board and let them fight on the beat while a generative band plays
 2. **Place** your team on your half of a 5×8 hex board (drag from the bench, tap to inspect). Up to
    `rank + 2` creatures fight; the rest wait on the bench.
 3. **Watch the fight.** Creatures act on their own, eight sim ticks to a beat, and cast on the half-beat.
-   Damage fills the **DROP** meter: hit it and your team speeds up while the band lets loose.
+   Damage fills the **DROP** meter: hit it and your team speeds up while the band lets loose. Tap a foe to mark
+   it as the focus target.
 4. **Collect.** Gold (with interest), rank XP, loot, and after a wild pack the chance to **befriend** one of
    them with a charm. Three of the same creature at the same star **merge into its next form**.
 5. Beat the Warden, take one of three **relics**, travel on. Five lands make an expedition; after that the
@@ -60,5 +61,5 @@ npm run deploy     # single-file build -> index.html at the repo root
 node tools/sheet.mjs out.png   # contact sheet of every species and form
 ```
 
-The balance bot plays whole expeditions with a greedy policy; at the current tuning it wins roughly 60% at
+The balance bot plays whole expeditions with a greedy policy; at the current tuning it wins roughly half its runs at
 Ascension 0 and about a third at Ascension 2. Treat those as a relative yardstick, not as human win rates.

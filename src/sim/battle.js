@@ -53,7 +53,7 @@ export class Battle {
   // o: { seed, relics: [ids], foeMul: { hp, ad }, wild: bool }
   constructor(teams, o = {}) {
     this.o = o; this.rand = rng(o.seed || 1); this.t = 0; this.units = []; this.ev = []; this.winner = null; this.pending = [];
-    this.relics = o.relics || []; this.grid = new Array(COLS * ROWS).fill(null); this.gold = 0; this.deaths = [0, 0]; this.dropT = [0, 0]; this.meter = 0; this.casts = 0;
+    this.relics = o.relics || []; this.grid = new Array(COLS * ROWS).fill(null); this.gold = 0; this.deaths = [0, 0]; this.dropT = [0, 0]; this.meter = 0; this.casts = 0; this.focus = [null, null];
     this.traits = [teamTraits(teams[0].map(u => u.mon), this.relics), teamTraits(teams[1].map(u => u.mon), [])];
     for (let team = 0; team < 2; team++) for (const s of teams[team]) this.spawn(s.mon, team, s.c, s.r, { boss: s.boss });
     this.start();
@@ -200,6 +200,7 @@ export class Battle {
     const a = this.units.some(u => !u.dead && u.team === 0), b = this.units.some(u => !u.dead && u.team === 1);
     if (!a || !b) { this.winner = a ? 0 : 1; this.ev.push({ t: 'end', w: this.winner }); }
   }
+  mark(team, u) { this.focus[team] = u && !u.dead && u.team !== team ? u : null; return this.focus[team]; }
   // the player's one button: the band drops and the team doubles down
   drop(team = 0) {
     if (team === 0) { if (this.meter < 1 || this.dropT[0] > 0) return false; this.meter = 0; }
@@ -235,7 +236,9 @@ export class Battle {
     if (u.mana >= u.st.mana && t % 4 === 0 && this.foes(u).length) { this.cast(u); return; }
     // target: whoever taunts, else keep a target in reach, else the nearest foe
     let tg = u.tauntT > 0 ? u.tauntBy : u.tgt;
-    if (!tg || tg.dead || (u.tauntT <= 0 && this.dist(u, tg) > u.st.range)) { tg = null; let bd = 99; for (const e of this.units) if (!e.dead && e.team !== u.team) { const d = this.dist(u, e) + (e.id % 7) * 0.01; if (d < bd) { bd = d; tg = e; } } u.tgt = tg; }
+    const fo = this.focus[u.team] && !this.focus[u.team].dead ? this.focus[u.team] : null;        // the tamer's call: hit this one if you can reach it
+    if (fo && u.tauntT <= 0 && tg !== fo && this.dist(u, fo) <= u.st.range) { tg = fo; u.tgt = fo; }
+    if (!tg || tg.dead || (u.tauntT <= 0 && this.dist(u, tg) > u.st.range)) { tg = null; let bd = 99; for (const e of this.units) if (!e.dead && e.team !== u.team) { const d = this.dist(u, e) + (e.id % 7) * 0.01 - (e === fo ? 1.2 : 0); if (d < bd) { bd = d; tg = e; } } u.tgt = tg; }
     if (!tg) return;
     if (tg.x !== u.x) u.face = tg.x > u.x ? 1 : -1;
     if (this.dist(u, tg) <= u.st.range) {

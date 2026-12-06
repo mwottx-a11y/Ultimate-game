@@ -27,7 +27,9 @@ export class BattleScene extends Phaser.Scene {
     syncMix(run); G.audio.muffle(false);
     this.build();
     this.input.on('pointerdown', (p, over) => {
-      if (over.length || this.modals || this.phase !== 'prep') return;
+      if (over.length || this.modals) return;
+      if (this.phase === 'fight') { this.markAt(this.wp(p)); return; }
+      if (this.phase !== 'prep') return;
       const w = this.wp(p), hit = this.pick(w);
       if (hit && hit.mine) this.drag = { mon: hit.mon, x: w.x, z: w.z, sx: p.x, sy: p.y, moved: false, id: p.id }; else if (hit) this.tapFoe = { mon: hit.mon, sx: p.x, sy: p.y };
     });
@@ -110,6 +112,13 @@ export class BattleScene extends Phaser.Scene {
     this.dropC = c;
     const sb = btn(this, r, 36, by, 56, 40, '×' + (save.opts.speed || 1), () => { save.opts.speed = (save.opts.speed || 1) % 3 + 1; persist(); G.cond.speed = save.opts.speed; sb.setLabel('×' + save.opts.speed); }, { size: 15 });
     this.clock = txt(this, r, m.UW - 34, by, '', 11, C.dim);
+    if (!save.marked) txt(this, r, m.cx, by - 40, 'tap a foe to mark it', 10, C.dim);
+  }
+  markAt(w) {
+    const b = this.b; if (!b || this.ended) return; let best = null, bd = 0.85;
+    for (const u of b.units) { if (u.dead || u.team !== 1) continue; const d = Math.hypot(u.x - w.x, u.z - 0.3 * u.scale - w.z); if (d < bd) { bd = d; best = u; } }
+    if (!best) return; b.mark(0, b.focus[0] === best ? null : best); G.audio.sfx('pick'); G.world.ring(best.x, best.z, 1, 0xff3355, 0.3);
+    if (!save.marked) { save.marked = true; persist(); toast(this, 'Marked: your team will go for it', C.red, this.m.UH * 0.2); }
   }
   hitDrop() {
     const b = this.b; if (!b || this.phase !== 'fight' || this.ended) return;
@@ -147,7 +156,7 @@ export class BattleScene extends Phaser.Scene {
     const U = id => this.byId.get(id), EC = el => (el === 'heal' ? 0x6fe07a : (ELEM[el] || ELEM.arcane).c);
     for (const ev of b.ev) {
       switch (ev.t) {
-        case 'dmg': { const u = U(ev.u); if (!u) break; if (ev.dot && ev.v < u.maxHp * 0.012) break; const col = u.team === 0 ? 0xff8a9a : ev.crit ? 0xffd24d : ev.dot ? 0xff9a4d : ev.kind === 'magic' ? 0x9ad4ff : 0xffffff; W.num(u.x, u.z, ev.v, col, ev.crit || ev.strong, 0.9 + 0.5 * u.scale); if (!ev.dot) { W.burst(u.x, u.z, col, ev.crit ? 6 : 2, { spd: 2.2, y: 0.5 }); this.snd(ev.crit ? 'crit' : 'hit'); } break; }
+        case 'dmg': { const u = U(ev.u); if (!u) break; if (ev.dot && ev.v < u.maxHp * 0.012) break; const col = u.team === 0 ? 0xff8a9a : ev.crit ? 0xffd24d : ev.dot ? 0xff9a4d : ev.kind === 'magic' ? 0x9ad4ff : 0xffffff; W.num(u.x, u.z, ev.v, col, ev.crit || ev.strong, 0.9 + 0.5 * u.scale); if (!ev.dot) { W.burst(u.x, u.z, col, ev.crit ? 6 : 2, { spd: 2.2, y: 0.5 }); this.snd(ev.crit ? 'crit' : 'hit'); if (ev.strong && u.team === 1) { const now = performance.now(); if (now - (this.strongAt || 0) > 220) { this.strongAt = now; W.pop('g_arrow', u.x + 0.35, u.z, 0xa7f070, { size: 0.34, dur: 0.45, y: 0.9 + 0.5 * u.scale, rise: 0.5 }); } } } break; }
         case 'heal': { const u = U(ev.u); if (u) { W.num(u.x, u.z, ev.v, 0x6fe07a, false, 0.9 + 0.5 * u.scale); W.burst(u.x, u.z, 0x6fe07a, 3, { spd: 1, up: 2, grav: -1, y: 0.4 }); } break; }
         case 'shield': { const u = U(ev.u); if (u) W.ring(u.x, u.z, 0.6, 0xf4f4f4, 0.3); break; }
         case 'atk': { const a = U(ev.u), t = U(ev.tg); if (!a || !t) break; if (ev.ranged) W.shot(a.x, a.z, t.x, t.z, EC(a.elem), Math.max(0.08, (ev.delay || 2) * tl), { arc: 0.25 }); else W.pop('slash', t.x, t.z, ev.crit ? 0xffd24d : 0xffffff, { dur: 0.16, y: 0.25, size: 0.9, rise: 0 }); break; }
@@ -193,6 +202,7 @@ export class BattleScene extends Phaser.Scene {
         v.units.push({ frame: A.mon(u.mon), x: q.x, z: q.z, team: u.team, hp: u.hp / u.maxHp, shield: u.shield / u.maxHp, mana: u.mana / u.st.mana, star: u.star, size: u.scale, flip: u.face, flash: u.flash > 0, lunge: u.lunge, cast: u.castT, stun: u.stunT > 0, burn: u.burnT > 0, chill: u.chillT > 0, boss: u.boss, ghost: u.summoned, dead: u.dead, elem: u.elem, idle: this.ended, shiny: u.mon.shiny });
       }
       v.drop = b.dropT[0] > 0;
+      const fo = b.focus[0]; if (fo && !fo.dead && !this.ended) { const q = this.vu.get(fo.id) || fo; v.mark = { x: q.x, z: q.z, top: 1.5 * fo.scale + 0.9 }; }
       if (this.phase === 'fight') this.fightDraw(b);
     }
     G.world.drawBattle(v, dt);

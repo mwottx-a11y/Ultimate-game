@@ -52,7 +52,14 @@ export function buildMap(seed) {
     if (t[k] === T.GRASS && r.chance(0.07)) t[k] = T.FLOWER;
     else if (t[k] === T.TREE && r.chance(0.12)) { let edge = false; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (walkable(t[idx(x + dx, y + dy)])) edge = true; if (edge) t[k] = T.ROCK; }
   }
-  // never leave a patch cell stranded: tall grass must be reachable (it is carved from grass, so it is)
+  // every pack needs a home it can be reached at: snap each patch to the nearest reachable tall grass, or drop it
+  const start = { x: main[0].x, y: main[0].y + 1 }, seen = new Uint8Array(W * H), q = [idx(start.x, start.y)]; seen[q[0]] = 1;
+  while (q.length) { const k = q.pop(), x = k % W, y = (k / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = idx(x + dx, y + dy); if (!seen[nk] && walkable(t[nk])) { seen[nk] = 1; q.push(nk); } } }
+  for (let i = patches.length - 1; i >= 0; i--) {
+    const p = patches[i]; let best = null, bd = 99;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = p.x + dx, y = p.y + dy; if (!inb(x, y) || !seen[idx(x, y)]) continue; const d = Math.hypot(dx, dy) + (t[idx(x, y)] === T.TALL ? 0 : 2); if (d < bd) { bd = d; best = { x, y }; } }
+    if (best) { p.x = best.x; p.y = best.y; } else patches.splice(i, 1);
+  }
   return { w: W, h: H, t, main, side, corridors, patches, start: { x: main[0].x, y: main[0].y + 1 }, gate: { x: main[N - 1].x, y: main[N - 1].y - 1 } };
 }
 

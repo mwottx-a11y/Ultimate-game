@@ -72,7 +72,7 @@ export function genZone(run) {
   const free = (x, y) => walkable(map.t[y * map.w + x]) && !z.ents.some(e => Math.abs(e.x - x) < 2 && Math.abs(e.y - y) < 2);
   const spotIn = (room, wantPath) => { for (let k = 0; k < 60; k++) { const a = r() * 6.28, d = r.range(0.2, 0.85) * room.rad, x = Math.round(room.x + Math.cos(a) * d), y = Math.round(room.y + Math.sin(a) * d); const tt = map.t[y * map.w + x]; if (free(x, y) && (wantPath || tt !== T.PATH)) return { x, y }; } return { x: room.x + 1, y: room.y }; };
   // camp beside the trailhead, the warden at the far end
-  ent('camp', map.main[0].x - 2, map.main[0].y - 1, {});
+  ent('camp', map.main[0].x - 1, map.main[0].y - 1, {});
   ent('warden', map.gate.x, map.gate.y, { mons: null });
   // side glades: shrine in one, chests in the others
   const sides = r.shuffle(map.side), nChest = Math.max(1, sides.length - 1) + (run.relics.includes('compass') ? 1 : 0);
@@ -136,7 +136,7 @@ export function foeTeam(run, e) {
     const odds = zi(TUNE.wildOdds, z + 1), mons = [];
     if (e.kind === 'rival') {
       const n = Math.max(2, zi(TUNE.rivalN, z) - (e.tier <= 1 ? 1 : 0)), themed = SPECIES_IDS.filter(id => SPECIES[id].elem === e.theme || SPECIES[id].cls === e.theme);
-      for (let k = 0; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const pool = themed.filter(id => SPECIES[id].cost <= cost && !mons.some(m => m.sp === id)); const sp = pool.length && r.chance(0.75) ? r.weighted(pool, id => SPECIES[id].cost) : speciesPool(run, r, odds, B); mons.push(makeMon(r, sp, { lvl: base + e.tier, star: foeStar(run, r), aspectP: 0.05, shiny: false })); }
+      for (let k = 0; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const pool = themed.filter(id => SPECIES[id].cost <= cost && !mons.some(m => m.sp === id)); const sp = pool.length && r.chance(0.75) ? r.weighted(pool, id => SPECIES[id].cost) : speciesPool(run, r, odds, B); mons.push(makeMon(r, sp, { lvl: base + e.tier - 1, star: foeStar(run, r), aspectP: 0.05, shiny: false })); }
     } else {
       const W = wardenOf(run), n = zi(TUNE.wardenN, z), el = getSpecies(W.boss).elem, pool = SPECIES_IDS.filter(id => B.elems.includes(SPECIES[id].elem) && id !== W.boss);
       mons.push(makeMon(r, W.boss, { lvl: base + 3, star: z >= 4 ? 3 : 2, aspect: z >= 2 ? r.pick(B.elems.filter(x => x !== el).concat(z >= 4 ? ['fire'] : [])) : null, shiny: false, quirks: ['hardy'] })); mons[0].boss = true;

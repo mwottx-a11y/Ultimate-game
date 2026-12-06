@@ -12,7 +12,7 @@ import { ELEM, TRAITS } from '../data/core.js';
 import { CHARMS } from '../data/items.js';
 import { RELICS } from '../data/relics.js';
 
-const SPEED = 4.8, RANGE = { pack: 0.95, rival: 2.3, chest: 1.0, shrine: 1.25, camp: 1.7, warden: 1.5 };
+const SPEED = 4.8, RANGE = { pack: 0.95, rival: 2.3, chest: 1.0, shrine: 1.25, camp: 1.3, warden: 1.5 };
 
 export class WorldScene extends Phaser.Scene {
   constructor() { super('world'); }
