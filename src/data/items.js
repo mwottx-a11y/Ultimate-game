@@ -21,16 +21,16 @@ export const STATS = {
 };
 // Base types: [id, name, implicit stat, value at ilvl 1, icon]
 export const BASES = [
-  ['fang', 'Fang', 'adPct', 12, 'i_fang'], ['claw', 'Claw', 'asPct', 10, 'i_claw'], ['hide', 'Hide', 'hpPct', 12, 'i_hide'], ['shell', 'Shell', 'armor', 18, 'i_shell'],
-  ['talisman', 'Talisman', 'ward', 18, 'i_talisman'], ['orb', 'Orb', 'ap', 16, 'i_orb'], ['bell', 'Bell', 'mana0', 14, 'i_bell'], ['eye', 'Eye', 'crit', 9, 'i_eye'],
-  ['collar', 'Collar', 'ls', 6, 'i_collar'], ['seed', 'Seed', 'regen', 0.8, 'i_seed'],
+  ['fang', 'Fang', 'adPct', 26, 'i_fang'], ['claw', 'Claw', 'asPct', 22, 'i_claw'], ['hide', 'Hide', 'hpPct', 28, 'i_hide'], ['shell', 'Shell', 'armor', 40, 'i_shell'],
+  ['talisman', 'Talisman', 'ward', 40, 'i_talisman'], ['orb', 'Orb', 'ap', 36, 'i_orb'], ['bell', 'Bell', 'mana0', 28, 'i_bell'], ['eye', 'Eye', 'crit', 18, 'i_eye'],
+  ['collar', 'Collar', 'ls', 12, 'i_collar'], ['seed', 'Seed', 'regen', 1.6, 'i_seed'],
 ].map(([id, name, stat, v, icon]) => ({ id, name, stat, v, icon }));
 export const BASE = Object.fromEntries(BASES.map(b => [b.id, b]));
 // Affixes: [stat, lo, hi, prefix]
 export const AFFIXES = [
-  ['hpPct', 6, 12, 'Stout'], ['adPct', 6, 12, 'Savage'], ['asPct', 5, 10, 'Swift'], ['ap', 8, 16, 'Wise'], ['armor', 8, 16, 'Plated'], ['ward', 8, 16, 'Warded'],
-  ['crit', 4, 8, 'Keen'], ['critDmg', 10, 20, 'Cruel'], ['mana0', 6, 12, 'Eager'], ['ls', 3, 6, 'Thirsting'], ['regen', 0.4, 0.8, 'Mossy'], ['dmgPct', 4, 8, 'Furious'],
-  ['dr', 3, 6, 'Stoic'], ['manaGain', 8, 16, 'Lucid'],
+  ['hpPct', 9, 18, 'Stout'], ['adPct', 9, 18, 'Savage'], ['asPct', 8, 15, 'Swift'], ['ap', 12, 24, 'Wise'], ['armor', 12, 24, 'Plated'], ['ward', 12, 24, 'Warded'],
+  ['crit', 6, 12, 'Keen'], ['critDmg', 15, 30, 'Cruel'], ['mana0', 9, 18, 'Eager'], ['ls', 4, 9, 'Thirsting'], ['regen', 0.6, 1.2, 'Mossy'], ['dmgPct', 6, 12, 'Furious'],
+  ['dr', 4, 9, 'Stoic'], ['manaGain', 12, 24, 'Lucid'],
 ].map(([k, lo, hi, prefix]) => ({ k, lo, hi, prefix }));
 const RARE_A = ['Grim', 'Dawn', 'Storm', 'Hollow', 'Wild', 'Ember', 'Moon', 'Thorn', 'Star', 'Dusk', 'Iron', 'Rime', 'Echo', 'Gloom', 'Sun', 'Tide'];
 const RARE_B = ['Howl', 'Song', 'Bite', 'Whisper', 'Roar', 'Pulse', 'Verse', 'Hymn', 'Call', 'Chord', 'Refrain', 'Knell', 'Chant', 'Beat', 'Drone', 'Trill'];
@@ -85,6 +85,17 @@ export const itemLines = it => [STATS[BASE[it.base].stat].fmt(it.imp), ...it.aff
 export const sellValue = it => RARITIES[it.rar].sell + Math.floor(it.ilvl / 6);
 // a rough score for "is this an upgrade" arrows and the auto-equip bot
 export const itemScore = it => { let s = it.imp / BASE[it.base].v; for (const a of it.aff) { const A = AFFIXES.find(x => x.k === a.k); s += a.v / ((A.lo + A.hi) / 2) * 0.8; } return s + (it.pow ? 3 : 0); };
+
+// Who an item is for. Every stat serves one of three jobs, and every class does one of them; an item in the wrong
+// hands still works, but most of it is wasted (Power on a creature that only bites, armour on one that never gets hit).
+export const JOBS = { atk: { name: 'attackers', who: 'Strikers, Stalkers, Rangers' }, cast: { name: 'casters', who: 'Seers, Menders' }, def: { name: 'defenders', who: 'Bulwarks, and whoever stands in front' } };
+export const STAT_JOB = { adPct: 'atk', asPct: 'atk', crit: 'atk', critDmg: 'atk', ls: 'atk', dmgPct: 'atk', ap: 'cast', mana0: 'cast', manaGain: 'cast', hpPct: 'def', armor: 'def', ward: 'def', regen: 'def', dr: 'def' };
+export const CLASS_JOB = { bulwark: 'def', striker: 'atk', stalker: 'atk', ranger: 'atk', seer: 'cast', mender: 'cast' };
+const JOB_W = { atk: { atk: 1, def: 0.45, cast: 0.3 }, cast: { cast: 1, def: 0.45, atk: 0.25 }, def: { def: 1, atk: 0.3, cast: 0.35 } };
+export const itemJob = it => STAT_JOB[BASE[it.base].stat];
+export const suits = (it, cls) => itemJob(it) === CLASS_JOB[cls];
+// how much of an item a creature of this class can use: the score, with each stat weighed by whether it does that class's job
+export const itemFit = (it, cls) => { const W = JOB_W[CLASS_JOB[cls]]; let s = it.imp / BASE[it.base].v * W[STAT_JOB[BASE[it.base].stat]]; for (const a of it.aff) { const A = AFFIXES.find(x => x.k === a.k); s += a.v / ((A.lo + A.hi) / 2) * 0.8 * W[STAT_JOB[a.k]]; } return s + (it.pow ? 3 : 0); };
 
 // Charms: what you throw at a beaten wild creature to befriend it.
 export const CHARMS = [

@@ -2,7 +2,7 @@
 // in the browser and in node (tools/sim.mjs). Time is counted in ticks, 8 to a beat; the driver decides how
 // long a beat is (the band's tempo), so a fast band is a fast fight for both sides.
 import { rng, clamp } from '../rng.js';
-import { ARCH, COST_MUL, STAR_MUL, STAR_AB, TRAITS, tierOf, COLS, ROWS, HALF, cellX, cellZ, hexDist, neighbors, beats, STRONG, WEAK, ELEMS, ALL_TRAITS, MAX_TRAITS, FERAL } from '../data/core.js';
+import { ARCH, COST_MUL, COST_AB, STAR_MUL, STAR_AB, TRAITS, tierOf, COLS, ROWS, HALF, cellX, cellZ, hexDist, neighbors, beats, STRONG, WEAK, ELEMS, ALL_TRAITS, MAX_TRAITS, FERAL } from '../data/core.js';
 import { getSpecies } from '../data/species.js';
 import { itemStats, POWERS } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
@@ -31,7 +31,13 @@ export function monStats(mon, extra) {
   };
 }
 // the magnitude of a creature's ability before Power: what tooltips multiply `p` by
-export const abScale = mon => { const sp = getSpecies(mon.sp); return STAR_AB[mon.star] * COST_MUL[sp.cost]; };
+export const abScale = mon => { const sp = getSpecies(mon.sp); return STAR_AB[mon.star] * COST_AB[sp.cost]; };
+// what a foe gets on top of its own stats: the land's trim, and a boss's bulk. Shared with the card, so what you read is what you fight
+export function foeExtra(mul, boss) {
+  const ex = {}; if (mul) { ex.hpPct = (mul.hp - 1) * 100; ex.adPct = (mul.ad - 1) * 100; ex.ap = (mul.ad - 1) * 100; }
+  if (boss) { ex.hpPct = (ex.hpPct || 0) + 140; ex.adPct = (ex.adPct || 0) + 25; ex.ap = (ex.ap || 0) + 25; }
+  return ex;
+}
 // which traits a creature counts for
 export function monTraits(mon) {
   const t = getSpecies(mon.sp).traits.slice();                                    // one to three of its own; aspects and crests fill what room is left
@@ -80,8 +86,8 @@ export class Battle {
       if (this.has('underdog') && mon.star === 1) { add('hpPct', 35); add('adPct', 35); }
       if (this.has('rainbow')) add('dmgPct', 5 * ELEMS.filter(e => this.traits[0][e]).length);
       if (this.has('purist') && this.o.pure) { add('dmgPct', 30); add('hpPct', 30); }
-    } else if (this.o.foeMul) { add('hpPct', (this.o.foeMul.hp - 1) * 100); add('adPct', (this.o.foeMul.ad - 1) * 100); add('ap', (this.o.foeMul.ad - 1) * 100); }
-    if (o.boss) { add('hpPct', 140); add('adPct', 25); add('ap', 25); }
+    }
+    { const fx = foeExtra(team === 1 ? this.o.foeMul : null, o.boss); for (const k in fx) add(k, fx[k]); }
     const st = monStats(mon, ex), k = o.frac || 1, pows = (mon.gear || []).filter(i => i && i.pow).map(i => i.pow), flags = {};
     for (const q of mon.quirks || []) if (QUIRKS[q] && QUIRKS[q].flag) flags[QUIRKS[q].flag] = true;
     const u = {
@@ -126,7 +132,7 @@ export class Battle {
     while (q.length) { const nq = []; for (const [cc, rr] of q) for (const n of neighbors(cc, rr)) { const k = n[1] * COLS + n[0]; if (seen.has(k)) continue; seen.add(k); if (!this.grid[k]) return n; nq.push(n); } q = nq; }
     return null;
   }
-  mag(u, p) { return p * STAR_AB[u.star] * COST_MUL[u.sp.cost] * (1 + u.st.ap / 100) * (1 + u.st.abPct / 100) * (u.summoned ? 0.5 : 1); }
+  mag(u, p) { return p * STAR_AB[u.star] * COST_AB[u.sp.cost] * (1 + u.st.ap / 100) * (1 + u.st.abPct / 100) * (u.summoned ? 0.5 : 1); }
   phys(u, p) { return u.ad * p / 100 * (1 + u.st.ap / 200) * (1 + u.st.abPct / 100); }
   dur(u, sec) { return S(sec * (u.team === 0 && this.has('catalyst') ? 1.5 : 1)); }
 
@@ -267,7 +273,7 @@ export class Battle {
       if (u.pows.includes('stormcaller') && u.nAtk % 4 === 0) { this.ev.push({ t: 'fx', k: 'bolt', x: tg.x, z: tg.z, el: 'volt' }); this.dmg(u, tg, 150 * STAR_AB[u.star], 'magic', {}); if (!tg.dead) this.stun(u, tg, 0.3); }
     };
     if (delay) this.pending.push({ at: this.t + delay, fn: hit }); else hit();
-    u.mana = Math.min(u.st.mana, u.mana + 10 * (1 + u.st.manaGain / 100) * (this.dropT[u.team] > 0 ? 1.5 : 1));
+    u.mana = Math.min(u.st.mana, u.mana + 12 * (1 + u.st.manaGain / 100) * (this.dropT[u.team] > 0 ? 1.5 : 1));
   }
   step(u, tg) {
     // breadth-first over free cells to the nearest cell from which tg is in range

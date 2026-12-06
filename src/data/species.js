@@ -42,7 +42,7 @@ const RAW = [
   ['gloomlet', ['Gloomlet', 'Shadefang', 'Umbralisk'], 'void', 'stalker', 1, 'beast', [0x5a3d8a, 0x2a1f4a, 0xff5c7a], { ears: 'point', wings: 1, tail: 'thin', eyes: 'glow' }, { t: 'execute', name: 'Shadow Bite', p: 220 }],
   ['hollowisp', ['Hollowisp', 'Nullshade', 'Voidmaw'], 'void', 'seer', 3, 'ghost', [0x3a2a6b, 0x9a6bff, 0x73eff6], { eyes: 'one' }, { t: 'curse', name: 'Null Curse', p: 140, vuln: 30, dur: 5 }],
   ['dreglet', ['Dreglet', 'Abyssal', 'Leviathane'], 'void', 'bulwark', 4, 'blob', [0x4a2f7a, 0xff5ccd, 0xc8f4ff], { horns: 2, eyes: 'many', spikes: 1 }, { t: 'drain', name: 'Devour', p: 260, heal: 1 }],
-  ['riftling', ['Riftling', 'Rendwraith', 'Oblivion'], 'void', 'striker', 5, 'biped', [0x2a1f4a, 0x9a6bff, 0xff5c7a], { horns: 2, wings: 1, tail: 'thin', eyes: 'glow' }, { t: 'strike', name: 'Annihilate', p: 250, r: 1 }],
+  ['riftling', ['Riftling', 'Rendwraith', 'Oblivion'], 'void', 'striker', 5, 'biped', [0x2a1f4a, 0x9a6bff, 0xff5c7a], { horns: 2, wings: 1, tail: 'thin', eyes: 'glow' }, { t: 'strike', name: 'Annihilate', p: 280, r: 1, stun: 1 }],
 ];
 
 // The third trait, where there is one, and the creatures that answer to no class at all.
@@ -73,14 +73,16 @@ const END1 = ['bit', 'kin', 'let', 'pip', 'nub', 'pup', 'mite', 'ling', 'dot', '
 const END2 = ['gar', 'dra', 'mor', 'lynx', 'tusk', 'fang', 'wing', 'horn', 'claw', 'drake'];
 const END3 = ['arch', 'ragon', 'tyrant', 'lord', 'zilla', 'reign', 'mancer', 'titan', 'nox', 'rex'];
 const PLANS = ['beast', 'bird', 'biped', 'golem', 'ghost', 'bug', 'serpent', 'plant', 'fairy', 'blob'];
+// What an anomaly may know, by class: [the rarity it takes to learn it, the ability]. Rarer anomalies draw from the stronger end.
 const AB_POOL = {
-  bulwark: [() => ({ t: 'taunt', name: 'Stand Fast', p: 300, dur: 4, armor: 50 }), () => ({ t: 'slam', name: 'Quake', p: 140, stun: 1.5 }), () => ({ t: 'nova', name: 'Shockwave', p: 150, r: 2, stun: 1 }), () => ({ t: 'ward', name: 'Aegis', p: 240, n: 3 })],
-  striker: [() => ({ t: 'strike', name: 'Rend', p: 240, r: 1 }), () => ({ t: 'frenzy', name: 'Bloodrush', as: 70, ls: 15, dur: 5 }), () => ({ t: 'execute', name: 'Cull', p: 230 }), () => ({ t: 'drain', name: 'Leech Bite', p: 230, heal: 0.8 })],
-  stalker: [() => ({ t: 'leap', name: 'Ambush', p: 240 }), () => ({ t: 'execute', name: 'Throat Rip', p: 230 }), () => ({ t: 'leap', name: 'Pounce', p: 220, splashStun: 0.75 })],
-  seer: [() => ({ t: 'bolt', name: 'Wild Bolt', p: 270 }), () => ({ t: 'blast', name: 'Burst', p: 190, r: 1 }), () => ({ t: 'line', name: 'Lance', p: 230 }), () => ({ t: 'chain', name: 'Fork', p: 140, n: 4 }), () => ({ t: 'meteor', name: 'Starfall', p: 310, r: 1 }), () => ({ t: 'curse', name: 'Hex', p: 140, vuln: 30, dur: 5 })],
-  ranger: [() => ({ t: 'volley', name: 'Scatter', p: 90, n: 4 }), () => ({ t: 'chain', name: 'Ricochet', p: 130, n: 3 }), () => ({ t: 'line', name: 'Piercer', p: 200 }), () => ({ t: 'summon', name: 'Decoy', n: 1, hp: 0.5, ad: 0.6 })],
-  mender: [() => ({ t: 'heal', name: 'Soothe', p: 240, n: 2 }), () => ({ t: 'ward', name: 'Veil', p: 170, n: 9 }), () => ({ t: 'rally', name: 'War Song', as: 40, dur: 5 })],
+  bulwark: [[1, () => ({ t: 'slam', name: 'Quake', p: 140, stun: 1.5 })], [2, () => ({ t: 'taunt', name: 'Stand Fast', p: 300, dur: 4, armor: 50 })], [2, () => ({ t: 'ward', name: 'Aegis', p: 240, n: 3 })], [4, () => ({ t: 'nova', name: 'Shockwave', p: 150, r: 2, stun: 1 })]],
+  striker: [[1, () => ({ t: 'strike', name: 'Maul', p: 230 })], [1, () => ({ t: 'execute', name: 'Cull', p: 230 })], [2, () => ({ t: 'drain', name: 'Leech Bite', p: 230, heal: 0.8 })], [3, () => ({ t: 'frenzy', name: 'Bloodrush', as: 70, ls: 15, dur: 5 })], [4, () => ({ t: 'strike', name: 'Rend', p: 240, r: 1 })]],
+  stalker: [[1, () => ({ t: 'leap', name: 'Ambush', p: 240 })], [1, () => ({ t: 'execute', name: 'Throat Rip', p: 230 })], [3, () => ({ t: 'leap', name: 'Pounce', p: 220, splashStun: 0.75 })]],
+  seer: [[1, () => ({ t: 'bolt', name: 'Wild Bolt', p: 270 })], [2, () => ({ t: 'blast', name: 'Burst', p: 190, r: 1 })], [2, () => ({ t: 'line', name: 'Lance', p: 230 })], [3, () => ({ t: 'chain', name: 'Fork', p: 140, n: 4 })], [3, () => ({ t: 'curse', name: 'Hex', p: 140, vuln: 30, dur: 5 })], [4, () => ({ t: 'meteor', name: 'Starfall', p: 310, r: 1 })]],
+  ranger: [[1, () => ({ t: 'volley', name: 'Scatter', p: 90, n: 3 })], [2, () => ({ t: 'chain', name: 'Ricochet', p: 130, n: 3 })], [2, () => ({ t: 'line', name: 'Piercer', p: 200 })], [3, () => ({ t: 'summon', name: 'Decoy', n: 1, hp: 0.5, ad: 0.6 })], [4, () => ({ t: 'volley', name: 'Barrage', p: 95, n: 5 })]],
+  mender: [[1, () => ({ t: 'heal', name: 'Soothe', p: 240, n: 1 })], [2, () => ({ t: 'heal', name: 'Chorus', p: 240, n: 2 })], [3, () => ({ t: 'rally', name: 'War Song', as: 40, dur: 5 })], [4, () => ({ t: 'ward', name: 'Veil', p: 170, n: 9 })]],
 };
+const abFor = (r, cls, cost) => { const all = AB_POOL[cls], near = all.filter(a => a[0] <= cost && a[0] >= cost - 2); return r.pick(near.length ? near : all.filter(a => a[0] <= cost))[1](); };
 const AB_NAME_EL = { fire: 'Ember', nature: 'Thorn', volt: 'Spark', steel: 'Iron', frost: 'Rime', arcane: 'Star', void: 'Null' };
 const hsl = (h, s, l) => { h = ((h % 360) + 360) % 360; const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2; const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return (Math.round((r + m) * 255) << 16) | (Math.round((g + m) * 255) << 8) | Math.round((b + m) * 255); };
 const EL_HUE = { fire: 18, nature: 110, volt: 50, steel: 212, frost: 196, arcane: 318, void: 262 };
@@ -95,7 +97,7 @@ export function anomaly(seed, o = {}) {
   const names = [stem + r.pick(END1), stem + r.pick(END2), stem + r.pick(END3)];
   const hue = EL_HUE[elem] + r.range(-22, 22), sat = elem === 'steel' ? 0.2 : r.range(0.5, 0.85);
   const col = [hsl(hue, sat, r.range(0.42, 0.62)), hsl(hue + r.pick([150, 180, 30, -40, 200]), r.range(0.4, 0.8), r.range(0.6, 0.82)), hsl(hue + r.pick([90, 180, 240, 40]), 0.85, 0.68)];
-  const ab = r.pick(AB_POOL[cls])(); ab.name = AB_NAME_EL[elem] + ' ' + ab.name;
+  const ab = abFor(r, cls, cost); ab.name = AB_NAME_EL[elem] + ' ' + ab.name;
   const look = { ears: r.pick(['point', 'round', 'long', 'none']), tail: r.pick(['bush', 'thin', 'none', 'flame', 'bolt']), pattern: r.pick(['belly', 'spots', 'stripes', 'none', 'plates']), eyes: r.pick(['cute', 'dot', 'glow', 'one', 'many', 'cute']), horns: r.int(0, 2), wings: r.chance(0.3) ? r.int(1, 2) : 0, crest: r.chance(0.35) ? 1 : 0, spikes: r.chance(0.25) ? 1 : 0, gem: r.chance(0.3) ? 1 : 0, fly: r.chance(0.2) ? 1 : 0 };
   const r2 = rng(mix32(seed, 0x51ab)), feral = !o.cls && r2.chance(0.16), tribe = !feral && r2.chance(0.42) ? r2.pick(TRIBES) : null;   // its own stream: the look above stays as it was
   const sp = { id, names, elem, cls, cost, plan: r.pick(PLANS), col, look, ab, tribe, feral, traits: traitsFor(elem, cls, tribe, feral), seed: seed >>> 0, anomaly: true };

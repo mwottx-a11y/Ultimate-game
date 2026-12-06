@@ -1,23 +1,26 @@
 // An expedition: everything that happens between the title screen and the summary, as plain data and
 // functions over it. No DOM, no rendering: the UI calls in, tools/sim.mjs plays whole runs headlessly.
 import { rng, mix32, clamp } from '../rng.js';
-import { COLS, HALF, ELEMS, ALL_TRAITS, MAX_TRAITS } from '../data/core.js';
-import { SPECIES, SPECIES_IDS, getSpecies, anomaly } from '../data/species.js';
-import { makeItem, sellValue, itemScore, CHARMS, CATCH_BASE } from '../data/items.js';
+import { COLS, ROWS, HALF, ELEMS, ALL_TRAITS, MAX_TRAITS } from '../data/core.js';
+import { SPECIES, SPECIES_IDS, getSpecies, anomaly, spName } from '../data/species.js';
+import { makeItem, sellValue, itemScore, itemFit, CHARMS, CATCH_BASE } from '../data/items.js';
 import { rollQuirks, RELICS, RELIC_IDS, QUIRKS } from '../data/relics.js';
 import { Battle, teamTraits, monTraits } from './battle.js';
 import { buildMap, BIOMES, T, walkable, MAP_W } from './zone.js';
 
 export const TUNE = {
   hearts: 5, startGold: 4, startCharms: 5, benchCap: 8, zones: 5,
-  packN: [[1, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]],
-  rivalN: [3, 4, 5, 6, 7, 8], wardenN: [3, 4, 5, 6, 7, 8],
-  wildOdds: [[70, 25, 5, 0, 0], [45, 35, 17, 3, 0], [28, 32, 28, 10, 2], [18, 25, 32, 19, 6], [10, 18, 32, 28, 12]],
-  shopOdds: [[75, 25, 0, 0, 0], [60, 30, 10, 0, 0], [45, 33, 20, 2, 0], [30, 35, 27, 7, 1], [20, 30, 33, 14, 3], [12, 20, 33, 25, 10]],
+  // foes come in numbers close to your own: the fight is decided by who they are, what they hold and where they stand
+  packN: [[1, 4], [4, 6], [6, 7], [7, 8], [8, 8]],
+  rivalN: [3, 5, 7, 8, 8], wardenN: [3, 5, 7, 8, 8],
+  // the chance of each rarity (Common .. Mythic), by land: in the wild, at the camp, and for your first partner
+  odds: [[70, 25, 5, 0, 0], [45, 35, 17, 3, 0], [28, 32, 28, 10, 2], [18, 25, 32, 19, 6], [10, 18, 32, 28, 12], [5, 12, 28, 32, 23]],
   monPrice: [0, 3, 5, 8, 12, 18], itemPrice: [4, 7, 12, 20, 36, 60], reroll: 2, xpPrice: 5, xpBuy: 3, healPrice: 6,
   startRank: 2, rankNeed: [0, 0, 4, 10, 22, 36, 52, 70], maxRank: 8, maxTeam: 8,   // tamer level = creatures fielded, as in any auto-battler
-  foeStar2: [0.04, 0.2, 0.4, 0.6, 0.8, 0.9], foeStar3: [0, 0, 0.03, 0.1, 0.22, 0.35],
-  foeMul: [0.62, 0.92, 1.2, 1.45, 1.62],                // by zone: creatures have no levels, so this is the whole difficulty curve
+  foeStar2: [0.1, 0.5, 0.7, 0.62, 0.48, 0.4], foeStar3: [0, 0.03, 0.15, 0.32, 0.5, 0.6],
+  // A trim on foes' health and damage, by land. Most of the climb is in who the foes are (numbers, stars, rarity, held items);
+  // this only evens out what is left, so that a team fielded without thought wins a wild fight about two times in three.
+  foeMul: { pack: [0.6, 0.96, 1.17, 1.35, 1.45], rival: [0.63, 0.92, 0.88, 0.99, 1.1], warden: [0.62, 1.6, 1.35, 1.3, 1.35] },
   packDanger: 0.1, rivalDanger: 0.04, wardenDanger: 0.12, // and within a zone: the farther east, the tougher
   deepMul: 0.14, ascMul: 0.05,
   aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
@@ -41,17 +44,22 @@ export function newRun({ seed, starter, meta = {}, asc = 0 }) {
     order: ['meadow', ...r.shuffle(['ember', 'tundra', 'mesa']), 'hollow'], z: null, over: false, won: false,
     stats: { battles: 0, wins: 0, caught: 0, merges: 0, gold: 0, zones: 0, loot: 0, best: 0, newSpecies: 0 },
   };
+  if (!starter) starter = starterOf(seed, M('scout'));
   const s = makeMon(r, starter, { aspect: null, shiny: false, quirkLuck: M('pedigree') ? 1 : 0 }); s.slot = [(COLS - 1) >> 1, HALF]; run.party.push(s); hooks.caught(starter, 1);
   if (M('heirloom')) run.relics.push(r.pick(RELIC_IDS.filter(id => id !== 'heartstone')));
   genZone(run);
   return run;
 }
+// Nobody chooses their first partner: it is whatever the first land would have offered, at that land's odds
+// (`omen` draws it as if that many lands further on). The seed alone decides, so it can be shown before setting out.
+export function starterOf(seed, omen = 0) { const r = rng(mix32(seed, 0x57a7)), cost = r.weighted([1, 2, 3, 4, 5], c => zi(TUNE.odds, omen)[c - 1]); return r.pick(SPECIES_IDS.filter(id => SPECIES[id].cost === cost)); }
 const R = run => rng(mix32(run.seed, ++run.n));          // a fresh stream for each decision, so saves stay in step
 
 // ---------- zones ----------
 const mapCache = new Map();
 export function mapOf(run) { const s = run.z.seed; if (!mapCache.has(s)) { if (mapCache.size > 3) mapCache.clear(); mapCache.set(s, buildMap(s)); } return mapCache.get(s); }
 export const biomeOf = run => BIOMES[run.z.biome];
+export const oddsOf = run => zi(TUNE.odds, run.zi);          // this land's rarity odds, in percent
 export const depthOf = run => run.zi;
 
 function speciesPool(run, r, odds, biome) {
@@ -67,7 +75,7 @@ export function genZone(run) {
   const biome = deep ? r.pick(Object.keys(BIOMES)) : run.order[zi_];
   const z = run.z = { seed, biome, ents: [], px: 0, py: 0, anoms: [], meter: r.weighted([[4, 4], [3, 4], [6, 8], [5, 4]], m => (zi_ === 0 ? (m[0] === 4 ? 1 : 0) : m[0] === 4 ? 5 : m[0] === 5 ? 1 : 2)), shop: null, clear: false, songSeed: mix32(seed, 99) };
   const B = BIOMES[biome], map = mapOf(run), nAnom = (zi_ === 0 ? 1 : 2) + (run.relics.includes('compass') ? 1 : 0) + (deep ? 1 : 0);
-  for (let k = 0; k < nAnom; k++) z.anoms.push(anomaly(mix32(seed, 31 + k), { elem: r.chance(0.6) ? r.pick(B.elems) : undefined, cost: r.weighted([1, 2, 3, 4, 5], c => zi(TUNE.wildOdds, zi_)[c - 1] + (c <= 3 ? 8 : 0)) }).id);
+  for (let k = 0; k < nAnom; k++) z.anoms.push(anomaly(mix32(seed, 31 + k), { elem: r.chance(0.6) ? r.pick(B.elems) : undefined, cost: r.weighted([1, 2, 3, 4, 5], c => zi(TUNE.odds, zi_)[c - 1] + (c <= 3 ? 8 : 0)) }).id);
   z.px = map.start.x; z.py = map.start.y;
   let id = 1; const ent = (kind, x, y, data) => { const e = { id: id++, kind, x, y, done: false, ...data }; z.ents.push(e); return e; };
   const free = (x, y) => walkable(map.t[y * map.w + x]) && !z.ents.some(e => Math.abs(e.x - x) < 2 && Math.abs(e.y - y) < 2);
@@ -85,9 +93,11 @@ export function genZone(run) {
   // wild packs in the tall grass, nearest the trailhead first: they grow as you go
   const patches = map.patches.slice().sort((a, b) => a.x - b.x), nP = patches.length, [lo, hi] = zi(TUNE.packN, zi_);
   patches.forEach((p, i) => {
-    const f = nP > 1 ? i / (nP - 1) : 0, n = Math.round(lo + (hi - lo) * f), alpha = !p.room?.main && r.chance(0.5) && zi_ > 0, mons = [], lead = speciesPool(run, r, zi(TUNE.wildOdds, zi_), B);
-    for (let k = 0; k < n + (alpha ? 1 : 0); k++) { const sp = k === 0 || r.chance(0.3) ? lead : speciesPool(run, r, zi(TUNE.wildOdds, zi_), B); mons.push(makeMon(r, sp, { star: k === 0 && alpha ? Math.max(2, foeStar(run, r)) : zi_ === 0 ? 1 : foeStar(run, r), aspectP: alpha && k === 0 ? 0.6 : TUNE.aspect + 0.01 * zi_ })); }
-    ent('pack', p.x, p.y, { mons, alpha, danger: TUNE.packDanger * f + (alpha ? 0.04 : 0), rad: p.rad, hx: p.x, hy: p.y });
+    const f = nP > 1 ? i / (nP - 1) : 0, n = Math.round(lo + (hi - lo) * f), alpha = !p.room?.main && r.chance(0.5) && zi_ > 0, mons = [], lead = speciesPool(run, r, zi(TUNE.odds, zi_), B);
+    for (let k = 0; k < n + (alpha ? 1 : 0); k++) { const sp = k === 0 || r.chance(0.3) ? lead : speciesPool(run, r, zi(TUNE.odds, zi_), B); mons.push(makeMon(r, sp, { star: k === 0 && alpha ? Math.max(2, foeStar(run, r)) : zi_ === 0 ? 1 : foeStar(run, r), aspectP: alpha && k === 0 ? 0.6 : TUNE.aspect + 0.01 * zi_ })); }
+    // wild creatures pick things up. What a pack holds it fights with, and the best of it may be the prize for beating them
+    const prize = r.chance(alpha ? 1 : 0.38); arm(run, r, mons, Math.min(mons.length, Math.max(prize ? 1 : 0, 2 * zi_ + (alpha ? 1 : 0))), { wild: true, min: alpha ? 2 : 0 });
+    ent('pack', p.x, p.y, { mons, alpha, prize, danger: TUNE.packDanger * f + (alpha ? 0.04 : 0), rad: p.rad, hx: p.x, hy: p.y });
   });
   z.total = z.ents.filter(e => e.kind === 'pack' || e.kind === 'rival').length;
   return z;
@@ -112,9 +122,12 @@ export const benched = run => run.party.filter(m => !m.slot);
 export const traitsOf = run => teamTraits(fielded(run), run.relics);
 export const monPower = m => { const sp = getSpecies(m.sp); return [0, 1, 1.25, 1.6, 2.1, 2.8][sp.cost] * [0, 1, 1.9, 3.5][m.star] * (1 + 0.06 * (m.gear || []).filter(Boolean).reduce((a, i) => a + itemScore(i), 0)); };
 
-const COL_ORDER = [3, 2, 4, 1, 5, 0, 6];
-// rows[0] is the front. Put tanks in front, shooters behind, everyone toward the middle.
-function formation(mons, rows) {
+// How a team spreads across its rows. Yours gathers in the middle (AUTO); foes may mass on a flank, split in two or string out,
+// and where they stand decides who meets whom.
+export const SHAPES = { center: [3, 2, 4, 1, 5, 0, 6], left: [0, 1, 2, 3, 4, 5, 6], right: [6, 5, 4, 3, 2, 1, 0], split: [0, 6, 1, 5, 2, 4, 3], wide: [3, 0, 6, 1, 5, 2, 4] };
+// rows[0] is the front. Put tanks in front, shooters behind.
+function formation(mons, rows, shape = 'center') {
+  const COL_ORDER = SHAPES[shape] || SHAPES.center;
   const want = m => { const c = getSpecies(m.sp).cls; return c === 'bulwark' || c === 'striker' ? 0 : c === 'stalker' || c === 'mender' ? 1 : 2; };
   const used = new Set(), out = [];
   for (const m of mons.slice().sort((a, b) => want(a) - want(b))) {
@@ -123,6 +136,7 @@ function formation(mons, rows) {
   }
   return out;
 }
+export const formationOf = mons => formation(mons, [HALF, HALF + 1, HALF + 2]);
 // field the strongest creatures that fit, in sensible rows (the AUTO button, and the bot)
 export function autoPlace(run) {
   // greedy: the strongest first, then whoever adds the most once shared traits are counted (a twin of someone
@@ -138,9 +152,10 @@ export function autoPlace(run) {
 }
 export function foeTeam(run, e) {
   const r = rng(mix32(run.z.seed, e.id * 131)), z = run.zi, B = biomeOf(run);
-  if (e.kind === 'pack') return formation(e.mons, [HALF - 1, HALF - 2, HALF - 3]);
+  const shape = z === 0 && e.kind === 'pack' ? 'center' : rng(mix32(run.z.seed, e.id * 977)).pick(e.kind === 'pack' ? ['center', 'center', 'left', 'right', 'wide'] : ['center', 'left', 'right', 'split', 'wide']);
+  if (e.kind === 'pack') return formation(e.mons, [HALF - 1, HALF - 2, HALF - 3], shape);
   if (!e.mons) {
-    const odds = zi(TUNE.wildOdds, z + 1), mons = [];
+    const odds = zi(TUNE.odds, z + 1), mons = [];                // tamers are a land ahead of the wilds
     if (e.kind === 'rival') {
       const n = Math.max(2, zi(TUNE.rivalN, z) - (e.tier <= 1 ? 1 : 0)), themed = SPECIES_IDS.filter(id => SPECIES[id].traits.includes(e.theme));
       for (let k = 0; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const pool = themed.filter(id => SPECIES[id].cost <= cost && !mons.some(m => m.sp === id)); const sp = pool.length && r.chance(0.75) ? r.weighted(pool, id => SPECIES[id].cost) : speciesPool(run, r, odds, B); mons.push(makeMon(r, sp, { star: foeStar(run, r), aspectP: 0.05, shiny: false })); }
@@ -149,12 +164,50 @@ export function foeTeam(run, e) {
       mons.push(makeMon(r, W.boss, { star: z >= 4 ? 3 : 2, aspect: z >= 2 ? r.pick(B.elems.filter(x => x !== el).concat(z >= 4 ? ['fire'] : [])) : null, shiny: false, quirks: ['hardy'] })); mons[0].boss = true;
       for (let k = 1; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const p = pool.filter(id => SPECIES[id].cost <= Math.max(2, cost) && !mons.some(m => m.sp === id)); mons.push(makeMon(r, p.length ? r.weighted(p, id => SPECIES[id].cost) : speciesPool(run, r, odds, B), { star: Math.max(z >= 2 ? 2 : 1, foeStar(run, r) - (z < 3 ? 1 : 0)), aspectP: 0.1, shiny: false })); }
     }
+    arm(run, r, mons, e.kind === 'warden' ? 3 * z + 2 : 3 * z + 1);
     e.mons = mons;
   }
-  return formation(e.mons, [HALF - 1, HALF - 2, HALF - 3]).map(p => ({ ...p, boss: !!p.mon.boss }));
+  return formation(e.mons, [HALF - 1, HALF - 2, HALF - 3], shape).map(p => ({ ...p, boss: !!p.mon.boss }));
+}
+// Rivals and wardens hand their best creatures held items, each of a kind that suits its holder. The first is the prize for beating them.
+const SUITS = { bulwark: ['hide', 'shell', 'talisman'], striker: ['fang', 'collar', 'hide'], stalker: ['fang', 'eye', 'claw'], seer: ['orb', 'bell'], ranger: ['claw', 'fang', 'eye'], mender: ['orb', 'bell', 'seed'] };
+function arm(run, r, mons, n, o = {}) {
+  const order = mons.slice().sort((a, b) => monPower(b) - monPower(a));
+  for (let k = 0; k < n; k++) {
+    const m = order[o.wild ? k : k >> 1]; if (!m) break;         // tamers stack their best; wild packs hold one each
+    m.gear[o.wild ? 0 : k & 1] = makeItem(r, { ilvl: lootLevel(run.zi) + (k === 0 && o.min ? 1 : 0), depth: run.zi, luck: lootLuck(run) + (o.wild ? 0 : 0.5), min: k === 0 ? o.min ?? 1 : o.wild ? 0 : 1, base: o.wild ? null : r.pick(SUITS[getSpecies(m.sp).cls]) });
+  }
+}
+export const prizeOf = e => { let best = null; for (const m of e.mons || []) for (const it of m.gear || []) if (it && (!best || it.rar > best.rar)) best = it; return best; };
+// What a tamer should know before placing: the handful of things this foe will do that depend on where you stand.
+export function intel(foes) {
+  const mons = foes.map(f => f.mon), sps = mons.map(m => getSpecies(m.sp)), tr = teamTraits(mons, []), out = [], seen = new Set();
+  const say = (key, text) => { if (!seen.has(key)) { seen.add(key); out.push(text); } }, nm = i => spName(sps[i], mons[i].star);
+  if (tr.stalker && tr.stalker.tier >= 0) say('stalk', `${mons.filter(m => monTraits(m).includes('stalker')).length} Stalkers leap to your back row`);
+  sps.forEach((s, i) => { if (s.ab.t === 'leap') say('leap', `${nm(i)} pounces on your weakest`); });
+  sps.forEach((s, i) => { if (s.ab.t === 'meteor') say('meteor', `${nm(i)}'s meteor finds a cluster`); });
+  sps.forEach((s, i) => { if (s.ab.t === 'line') say('line', `${nm(i)} pierces a whole line`); });
+  sps.forEach((s, i) => { if (s.ab.t === 'nova' && s.ab.r >= 9) say('all', `${nm(i)} strikes everyone at once`); });
+  sps.forEach((s, i) => { if (s.ab.t === 'blast' || s.ab.t === 'curse' || (s.ab.t === 'strike' && s.ab.r)) say('area', `${nm(i)} also hits neighbours`); });
+  if (tr.titan && tr.titan.tier >= 0) say('cleave', 'Titans cleave neighbours');
+  sps.forEach((s, i) => { if (s.ab.t === 'slam' || (s.ab.t === 'nova' && s.ab.r < 9)) say('slam', `${nm(i)} stuns all beside it`); });
+  sps.forEach((s, i) => { if (s.ab.t === 'taunt') say('taunt', `${nm(i)} taunts whoever is near`); });
+  sps.forEach((s, i) => { if (s.ab.t === 'heal' || s.ab.t === 'ward') say('mend', `${nm(i)} mends: mark it first`); });
+  return out;
+}
+// Where the Stalkers of both sides will land when the fight opens (the same rule sim/battle.js applies): the far back row,
+// in the nearest free cell to their own column.
+export function leapPlan(mine, foes, relics = []) {
+  const grid = new Set(), key = (c, r) => r * COLS + c, out = [], teams = [mine, foes];
+  for (const t of teams) for (const p of t) grid.add(key(p.c, p.r));
+  teams.forEach((t, team) => { const tr = teamTraits(t.map(p => p.mon), team === 0 ? relics : []); if (!tr.stalker || tr.stalker.tier < 0) return;
+    for (const p of t) { if (!monTraits(p.mon).includes('stalker')) continue; const rows = team === 0 ? [0, 1, 2] : [ROWS - 1, ROWS - 2, ROWS - 3]; let best = null, bd = 99;
+      for (const rr of rows) { for (let cc = 0; cc < COLS; cc++) if (!grid.has(key(cc, rr))) { const d = Math.abs(cc - p.c); if (d < bd) { bd = d; best = [cc, rr]; } } if (best) break; }
+      if (best) { grid.delete(key(p.c, p.r)); grid.add(key(best[0], best[1])); out.push({ team, c: best[0], r: best[1], from: [p.c, p.r] }); } } });
+  return out;
 }
 export const playerTeam = run => fielded(run).map(m => ({ mon: m, c: m.slot[0], r: m.slot[1] }));
-export function foeMul(run, e) { const z = run.zi, k = zi(TUNE.foeMul, z) * (1 + TUNE.deepMul * Math.max(0, z - TUNE.zones + 1)) * (1 + TUNE.ascMul * run.asc) * (1 + ((e && e.danger) || 0)); return { hp: k, ad: k }; }
+export function foeMul(run, e) { const z = run.zi, k = zi(TUNE.foeMul[(e && e.kind) || 'pack'] || TUNE.foeMul.pack, z) * (1 + TUNE.deepMul * Math.max(0, z - TUNE.zones + 1)) * (1 + TUNE.ascMul * run.asc) * (1 + ((e && e.danger) || 0)); return { hp: k, ad: k }; }
 export function makeBattle(run, e) {
   const mine = playerTeam(run), els = new Set(mine.map(p => getSpecies(p.mon.sp).elem));
   for (const p of foeTeam(run, e)) hooks.seen(p.mon.sp, p.mon.star);
@@ -177,9 +230,9 @@ export function afterBattle(run, e, sum) {
   res.gold = (boss ? 10 : rival ? 5 : 2 + (e.alpha ? 2 : 0)) + sum.gold + ((boss || rival) && run.relics.includes('bounty') ? 2 : 0);
   run.gold += res.gold + res.interest; run.stats.gold += res.gold + res.interest;
   res.xp = (boss ? 5 : rival ? 3 : 2) + (run.relics.includes('scholar') ? 1 : 0); res.rankUp = tamerXp(run, res.xp);
-  if (boss) { res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
-  else if (rival) { res.loot.push(rollLoot(run, r, { min: 1 })); if (r.chance(0.5)) { run.charms.twine++; res.charms = 1; } }
-  else { if (r.chance(e.alpha ? 1 : 0.38)) res.loot.push(rollLoot(run, r, { min: e.alpha ? 2 : 0 })); const seen = new Set(); for (const m of e.mons) { const k = m.sp + m.star + (m.aspect || '') + (m.shiny ? 's' : ''); if (!seen.has(k)) { seen.add(k); res.catchables.push(m); } } }
+  if (boss) { const prize = prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; } res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
+  else if (rival) { const prize = prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, prize.rar); } else res.loot.push(rollLoot(run, r, { min: 1 })); if (r.chance(0.5)) { run.charms.twine++; res.charms = 1; } }
+  else { const prize = e.prize && prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, prize.rar); } else if (e.prize === undefined && r.chance(e.alpha ? 1 : 0.38)) res.loot.push(rollLoot(run, r, { min: e.alpha ? 2 : 0 })); const seen = new Set(); for (const m of e.mons) { const k = m.sp + m.star + (m.aspect || '') + (m.shiny ? 's' : ''); if (!seen.has(k)) { seen.add(k); res.catchables.push(m); } } }
   for (const it of res.loot) run.bag.push(it);
   return res;
 }
@@ -233,15 +286,15 @@ export function sellItem(run, itemUid) { const i = run.bag.findIndex(x => x.uid 
 // hand every creature on the field the best gear in the bag (the bot, and the EQUIP BEST button)
 export function autoEquip(run) {
   const all = [...run.bag]; for (const m of run.party) for (let s = 0; s < 2; s++) if (m.gear[s]) { all.push(m.gear[s]); m.gear[s] = null; }
-  all.sort((a, b) => itemScore(b) - itemScore(a));
   const order = run.party.slice().sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || monPower(b) - monPower(a));
-  for (let s = 0; s < 2; s++) for (const m of order) { if (!all.length) break; m.gear[s] = all.shift(); }
+  // the strongest choose first, and each takes what suits its class best
+  for (let s = 0; s < 2; s++) for (const m of order) { if (!all.length) break; const cls = getSpecies(m.sp).cls; let bi = 0, bv = -1; all.forEach((it, i) => { const v = itemFit(it, cls); if (v > bv) { bv = v; bi = i; } }); m.gear[s] = all.splice(bi, 1)[0]; }
   run.bag = all;
 }
 
 // ---------- camp ----------
 export function rollShop(run) {
-  const r = R(run), odds = TUNE.shopOdds[clamp(run.rank - 3 + (run.zi >= 2 ? 1 : 0), 0, TUNE.shopOdds.length - 1)], base = lootLevel(run.zi);
+  const r = R(run), odds = oddsOf(run), base = lootLevel(run.zi);
   const mons = []; for (let k = 0; k < 4; k++) mons.push(makeMon(r, speciesPool(run, r, odds, null), { aspectP: 0.05 }));
   const items = []; for (let k = 0; k < 3; k++) items.push(makeItem(r, { ilvl: base + 1, depth: run.zi, luck: lootLuck(run) + 0.6, min: k === 0 ? 1 : 0 }));
   run.z.shop = { mons, items, healed: run.z.shop ? run.z.shop.healed : false };

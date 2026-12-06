@@ -13,7 +13,7 @@ export const ELEM = {
 // The type wheel: each element beats the next one round the ring and the one three further on, so every
 // element has two prey and two predators.
 export const beats = (a, b) => { const i = ELEMS.indexOf(a), j = ELEMS.indexOf(b); if (i < 0 || j < 0) return false; const d = (j - i + 7) % 7; return d === 1 || d === 3; };
-export const STRONG = 1.25, WEAK = 0.82;
+export const STRONG = 1.5, WEAK = 0.7;
 export const typeMul = (atk, def) => (beats(atk, def) ? STRONG : beats(def, atk) ? WEAK : 1);
 export const preyOf = e => ELEMS.filter(x => beats(e, x));
 export const predatorsOf = e => ELEMS.filter(x => beats(x, e));
@@ -44,14 +44,16 @@ export const traitKind = t => (ELEM[t] ? 'Element' : CLASS[t] ? 'Class' : 'Tribe
 
 // Base stats of a one-cost, one-star, level-1 creature of each class.
 export const ARCH = {
-  bulwark: { hp: 900, ad: 42, as: 0.6, range: 1, armor: 40, ward: 30, mana: 90 },
-  striker: { hp: 720, ad: 58, as: 0.75, range: 1, armor: 25, ward: 20, mana: 70 },
-  stalker: { hp: 580, ad: 62, as: 0.85, range: 1, armor: 15, ward: 15, mana: 60 },
-  seer: { hp: 540, ad: 36, as: 0.65, range: 3, armor: 15, ward: 25, mana: 70 },
-  ranger: { hp: 550, ad: 52, as: 0.8, range: 3, armor: 15, ward: 15, mana: 80 },
-  mender: { hp: 600, ad: 32, as: 0.65, range: 3, armor: 20, ward: 25, mana: 65 },
+  bulwark: { hp: 1150, ad: 34, as: 0.55, range: 1, armor: 60, ward: 45, mana: 90 },
+  striker: { hp: 760, ad: 60, as: 0.75, range: 1, armor: 30, ward: 20, mana: 70 },
+  stalker: { hp: 500, ad: 70, as: 0.9, range: 1, armor: 12, ward: 12, mana: 55 },
+  seer: { hp: 430, ad: 30, as: 0.65, range: 3, armor: 10, ward: 20, mana: 60 },
+  ranger: { hp: 450, ad: 62, as: 0.85, range: 3, armor: 10, ward: 10, mana: 80 },
+  mender: { hp: 520, ad: 26, as: 0.6, range: 3, armor: 15, ward: 20, mana: 65 },
 };
+// Five rarities. Each step up is a stronger body and, more steeply, a stronger ability.
 export const COST_MUL = [0, 1, 1.16, 1.36, 1.62, 1.95];
+export const COST_AB = [0, 1, 1.2, 1.45, 1.8, 2.3];
 export const STAR_MUL = [0, 1, 1.8, 3.2];
 export const STAR_AB = [0, 1, 1.55, 2.5];          // ability magnitude per star
 export const RARITY_NAME = ['', 'Common', 'Uncommon', 'Rare', 'Epic', 'Mythic'];

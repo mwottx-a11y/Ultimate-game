@@ -4,9 +4,9 @@ import Phaser from 'phaser';
 import { G, C, txt, img, box, panel, btn, tap, modal, scroller, monTile, monName, traitChip, hexs, toast } from './kit.js';
 import { ELEM, TRAIT, TRAITS, RARITY_NAME, RARITY_CSS, FERAL, MAX_TRAITS, traitKind, preyOf, predatorsOf } from '../data/core.js';
 import { getSpecies, abilityText } from '../data/species.js';
-import { RARITIES, BASE, POWERS, itemLines, sellValue, CHARMS } from '../data/items.js';
+import { RARITIES, BASE, POWERS, itemLines, sellValue, CHARMS , JOBS, itemJob, itemFit, suits } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
-import { monStats, abScale, monTraits } from '../sim/battle.js';
+import { monStats, abScale, monTraits, foeExtra } from '../sim/battle.js';
 import { teamCap, benchCap, fielded, benched, equip, unequip, sellItem, release, monValue, autoEquip, traitsOf, TUNE } from '../sim/run.js';
 
 export const WIDE = 620, CARD = 344;
@@ -25,6 +25,12 @@ export function sheet(scene, title, o = {}) {
   return s;
 }
 
+// The chance of each rarity, as one coloured line. o: { center (x is the middle), w (wrap width) }
+export function oddsRow(scene, parent, x, y, odds, o = {}) {
+  const c = scene.add.container(0, y), size = o.size || 10; let ox = 0, oy = 0; if (parent) parent.add(c);
+  odds.forEach((p, i) => { if (!p) return; const t = txt(scene, c, ox, oy, `${RARITY_NAME[i + 1]} ${p}%`, size, RARITY_CSS[i + 1], 0, 0.5, { bold: !!o.bold }); if (o.w && ox + t.width > o.w) { ox = 0; oy += size + 4; t.setPosition(ox, oy); } ox += t.width + 10; });
+  c.x = o.center ? x - (ox - 10) / 2 : x; return c;
+}
 export function itemRow(scene, parent, x, y, w, it, cb, o = {}) {
   const R = RARITIES[it.rar], c = scene.add.container(x, y), g = scene.add.graphics();
   box(g, 0, 0, w, 30, 0x1c1a34, o.sel ? 0xffffff : R.c, 1); c.add(g);
@@ -40,7 +46,7 @@ export function itemCard(scene, it, actions = []) {
   const R = RARITIES[it.rar], lines = itemLines(it), s = sheet(scene, it.name, { h: 110 + lines.length * 17 + (actions.length ? 44 : 0), color: R.css, border: R.c });
   s.c.add(img(scene, null, s.x + 18, s.y + 18, BASE[it.base].icon, 4, R.c));
   txt(scene, s.c, s.x + 44, s.y + 10, `${R.name} ${BASE[it.base].name}`, 12, R.css, 0, 0.5);
-  txt(scene, s.c, s.x + 44, s.y + 26, `Item level ${it.ilvl}`, 10, C.dim, 0, 0.5);
+  txt(scene, s.c, s.x + 44, s.y + 26, `Item level ${it.ilvl} · suits ${JOBS[itemJob(it)].name}: ${JOBS[itemJob(it)].who}`, 10, C.dim, 0, 0.5);
   let y = s.y + 46; lines.forEach((l, i) => { const t = txt(scene, s.c, s.x + 4, y, l, 12, l[0] === '★' ? C.gold : i === 0 ? C.text : C.cyan, 0, 0, { wrap: s.w - 8 }); y += Math.max(17, t.height + 3); });
   const bw = (s.w - (actions.length - 1) * 8) / Math.max(1, actions.length);
   actions.forEach((a, i) => btn(scene, s.c, s.x + bw / 2 + i * (bw + 8), s.y + s.h - 18, bw, 32, a.label, () => { s.close(); a.cb(); }, { fill: a.fill, border: a.border, size: 13, sfx: a.sfx }));
@@ -63,9 +69,9 @@ export function traitRow(scene, parent, x, y, traits, o = {}) {
   return nx;
 }
 
-// The creature card. o: { run (set when it is yours: enables gear and actions), onChange }
+// The creature card. o: { run (set when it is yours: enables gear and actions), onChange, foe (the land's trim, when it is one of theirs) }
 export function monCard(scene, mon, o = {}) {
-  const sp = getSpecies(mon.sp), st = monStats(mon), run = o.run, own = run && run.party.includes(mon), s = sheet(scene, monName(mon), { w: WIDE, h: own ? 304 : 268, color: RARITY_CSS[sp.cost], border: ELEM[sp.elem].c });
+  const sp = getSpecies(mon.sp), st = monStats(mon, o.foe ? foeExtra(o.foe, mon.boss) : null), run = o.run, own = run && run.party.includes(mon), s = sheet(scene, monName(mon), { w: WIDE, h: own ? 304 : 268, color: RARITY_CSS[sp.cost], border: ELEM[sp.elem].c });
   const c = s.c, L = s.L, R = s.R, redo = () => { s.close(); if (o.onChange) o.onChange(); monCard(scene, mon, o); }, tr = monTraits(mon), team = run ? traitsOf(run) : null;
   // left: who it is
   monTile(scene, c, L.x + 34, s.y + 34, mon, 64);
@@ -106,7 +112,8 @@ export function confirm(scene, title, body, yes, o = {}) {
 export function pickItem(scene, run, mon, slot, done) {
   const s = sheet(scene, 'Choose an item', { w: 420 }), sc = scroller(scene, s.c, s.x, s.y, s.w, s.h);
   if (!run.bag.length) txt(scene, s.c, s.cx, s.y + 40, 'Your bag is empty.', 12, C.dim);
-  run.bag.slice().sort((a, b) => b.rar - a.rar || b.ilvl - a.ilvl).forEach(it => sc.add(itemRow(scene, null, 0, 0, s.w, it, () => itemCard(scene, it, [{ label: 'EQUIP', fill: 0x2a4a30, border: 0xa7f070, cb: () => { equip(run, mon.uid, it.uid, slot); G.audio.sfx('pick'); s.close(); done(); } }])), 34));
+  const cls = getSpecies(mon.sp).cls;
+  run.bag.slice().sort((a, b) => itemFit(b, cls) - itemFit(a, cls)).forEach(it => sc.add(itemRow(scene, null, 0, 0, s.w, it, () => itemCard(scene, it, [{ label: 'EQUIP', fill: 0x2a4a30, border: 0xa7f070, cb: () => { equip(run, mon.uid, it.uid, slot); G.audio.sfx('pick'); s.close(); done(); } }]), { right: suits(it, cls) ? 'suits it' : '' }), 34));
   sc.done(); return s;
 }
 export function pickMon(scene, run, title, filter, cb, o = {}) {

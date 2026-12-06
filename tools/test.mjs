@@ -1,10 +1,11 @@
 // node tools/test.mjs : the rules that must not drift. Plain asserts, no framework.
 import assert from 'assert';
-import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, tryCatch, teamCap, fielded, equip, rollLoot, nextZone, foeTeam, TUNE } from '../src/sim/run.js';
-import { Battle, teamTraits, monTraits, monStats } from '../src/sim/battle.js';
+import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, autoEquip, tryCatch, teamCap, fielded, equip, rollLoot, nextZone, foeTeam, TUNE, starterOf, oddsOf, prizeOf, leapPlan, intel, SHAPES, genZone } from '../src/sim/run.js';
+import { Battle, teamTraits, monTraits, monStats, abScale } from '../src/sim/battle.js';
+import { itemFit, makeItem } from '../src/data/items.js';
 import { rng } from '../src/rng.js';
 import { SPECIES_IDS, getSpecies, anomaly, STARTERS } from '../src/data/species.js';
-import { beats, ELEMS, CLASSES, TRIBES, TRAITS, ALL_TRAITS, COLS, ROWS, HALF } from '../src/data/core.js';
+import { beats, ELEMS, CLASSES, TRIBES, TRAITS, ALL_TRAITS, COLS, ROWS, HALF, COST_MUL, COST_AB } from '../src/data/core.js';
 import { buildMap, findPath, walkable } from '../src/sim/zone.js';
 
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -53,5 +54,43 @@ t('tribes do what they say', () => {
   assert.equal(b.traits[0].pack.tier, 1); assert.equal(b.traits[1].titan.tier, 1); assert.equal(b.traits[0].striker.tier, 0);
   let pack = 0, cleave = 0; while (b.winner === null) { b.tick(); for (const e of b.ev) { if (e.t === 'dmg' && e.pack) pack++; if (e.t === 'fx' && e.k === 'cleave') cleave++; } b.ev.length = 0; }
   assert(pack > 0 && cleave > 0, `pack ${pack} cleave ${cleave}`);
+});
+t('the first partner is drawn by the seed, and no two expeditions are promised the same one', () => {
+  const seen = new Set(), by = [0, 0, 0, 0, 0, 0];
+  for (let s = 1; s <= 600; s++) { const id = starterOf(s * 7919); assert.equal(id, starterOf(s * 7919)); seen.add(id); by[getSpecies(id).cost]++; }
+  assert(seen.size >= 18, 'only ' + seen.size + ' partners'); assert(by[1] > by[2] && by[2] > by[3] && by[4] + by[5] === 0, by.join());
+  assert.equal(newRun({ seed: 4242 }).party[0].sp, starterOf(4242));
+  let rarer = 0; for (let s = 1; s <= 300; s++) if (getSpecies(starterOf(s, 2)).cost >= 3) rarer++; assert(rarer > 60, 'omen ' + rarer);
+});
+t('five rarities, each stronger in body and ability, and every land leans rarer than the last', () => {
+  for (let c = 2; c <= 5; c++) { assert(COST_MUL[c] > COST_MUL[c - 1] && COST_AB[c] > COST_AB[c - 1]); assert(COST_AB[c] / COST_AB[c - 1] >= COST_MUL[c] / COST_MUL[c - 1]); }
+  for (let c = 1; c <= 5; c++) assert(SPECIES_IDS.some(id => getSpecies(id).cost === c), 'no rarity ' + c);
+  const mean = o => o.reduce((a, v, i) => a + v * (i + 1), 0) / 100;
+  for (let z = 0; z < TUNE.odds.length; z++) { assert.equal(TUNE.odds[z].reduce((a, b) => a + b), 100); if (z) assert(mean(TUNE.odds[z]) > mean(TUNE.odds[z - 1])); }
+  const run = newRun({ seed: 3 }), first = oddsOf(run); nextZone(run); nextZone(run); assert(oddsOf(run)[3] > first[3] && oddsOf(run)[0] < first[0]);
+  const r = rng(5), ab = c => abScale(makeMon(r, SPECIES_IDS.find(id => getSpecies(id).cost === c), {})); assert(ab(5) > ab(3) && ab(3) > ab(1));
+});
+t('foes hold items, the best of them is the prize, and beating them hands it over', () => {
+  const run = newRun({ seed: 77, starter: 'zapkit' }); run.zi = 2; genZone(run);
+  const rival = run.z.ents.find(e => e.kind === 'rival'), team = foeTeam(run, rival), prize = prizeOf(rival);
+  assert(team.some(f => f.mon.gear.some(Boolean)) && prize, 'rival unarmed');
+  for (const f of team) for (const it of f.mon.gear) if (it) assert(itemFit(it, getSpecies(f.mon.sp).cls) > 0);
+  const res = afterBattle(run, rival, { winner: 0, gold: 0 }); assert(res.loot.some(it => it.uid === prize.uid || it.name === prize.name), 'prize not dropped');
+  assert(run.z.ents.filter(e => e.kind === 'pack').some(e => e.prize && prizeOf(e)));
+});
+t('formations stay on their half, and the leap forecast matches the fight', () => {
+  const r = rng(9), mons = n => Array.from({ length: n }, (_, i) => makeMon(r, SPECIES_IDS[(i * 7) % 30], { aspect: null }));
+  for (const shape in SHAPES) assert.equal(SHAPES[shape].length, COLS);
+  for (let s = 1; s <= 30; s++) { const run = newRun({ seed: s }); run.zi = s % 5; genZone(run); for (const e of run.z.ents.filter(x => x.mons || x.kind === 'rival' || x.kind === 'warden')) { const f = foeTeam(run, e); assert.equal(new Set(f.map(p => p.c + ',' + p.r)).size, f.length); for (const p of f) assert(p.r >= 0 && p.r < HALF && p.c >= 0 && p.c < COLS); } }
+  const st = SPECIES_IDS.filter(id => getSpecies(id).cls === 'stalker').slice(0, 2), mk = (ids, row) => ids.map((id, i) => ({ mon: makeMon(r, id, { aspect: null, quirks: [] }), c: i + 2, r: row }));
+  const mine = mk(['rivet', 'zapkit', 'snowpup'], HALF + 1), foes = mk(st, HALF - 2), plan = leapPlan(mine, foes), b = new Battle([mine, foes], { seed: 3 });
+  assert.equal(plan.length, 2); assert(intel(foes).some(l => /leap/.test(l)));
+  for (const l of plan) assert(b.units.some(u => u.team === 1 && u.c === l.c && u.r === l.r), 'no stalker at ' + l.c + ',' + l.r);
+});
+t('EQUIP BEST gives each creature what its role can use', () => {
+  const run = newRun({ seed: 8, starter: 'rivet' }), r = rng(4); addMon(run, makeMon(r, SPECIES_IDS.find(id => getSpecies(id).cls === 'seer'), {})); run.rank = 3;
+  run.bag.push(makeItem(r, { ilvl: 3, base: 'orb', min: 1 }), makeItem(r, { ilvl: 3, base: 'fang', min: 1 })); autoPlace(run); autoEquip(run);
+  const seer = run.party.find(m => getSpecies(m.sp).cls === 'seer'); assert(seer.gear.some(it => it && it.base === 'orb'), 'the seer did not get the orb');
+  const orb = makeItem(r, { ilvl: 3, base: 'orb' }), fang = makeItem(r, { ilvl: 3, base: 'fang' }); assert(itemFit(orb, 'seer') > itemFit(orb, 'striker') && itemFit(fang, 'striker') > itemFit(fang, 'seer'));
 });
 console.log(`${n} tests passed`);

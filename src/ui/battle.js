@@ -3,11 +3,11 @@ import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss, toUnits } from './kit.js';
 import { sheet, monCard, itemRow, itemCard, partyScreen, traitCard, WIDE } from './panels.js';
 import { syncMix, keep, celebrate, endRun, settle } from './common.js';
-import { foeTeam, wardenOf, fielded, benched, teamCap, benchCap, autoPlace, autoEquip, makeBattle, afterBattle, traitsOf, takeRelic, tryCatch, catchChance, partyFull, wouldMerge } from '../sim/run.js';
+import { foeTeam, foeMul, intel, leapPlan, wardenOf, fielded, benched, teamCap, benchCap, autoPlace, autoEquip, makeBattle, afterBattle, traitsOf, takeRelic, tryCatch, catchChance, partyFull, wouldMerge } from '../sim/run.js';
 import { teamTraits, monTraits, TPS } from '../sim/battle.js';
 import { getSpecies } from '../data/species.js';
 import { ELEM, TRAIT, TRAITS, COLS, ROWS, HALF, cellX, cellZ, beats, RARITY_CSS } from '../data/core.js';
-import { CHARMS } from '../data/items.js';
+import { CHARMS, BASE, RARITIES } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
 import { save, persist } from '../save.js';
 
@@ -40,7 +40,7 @@ export class BattleScene extends Phaser.Scene {
       const d = this.drag, f = this.tapFoe; this.drag = null; this.hover = null; this.tapFoe = null;
       if (this.phase !== 'prep' || this.modals) return;
       if (d) { if (!d.moved) monCard(this, d.mon, { run, onChange: () => this.refresh() }); else this.place(d.mon, this.wp(p)); }
-      else if (f && Math.hypot(p.x - f.sx, p.y - f.sy) < 12 * this.m.S) monCard(this, f.mon);
+      else if (f && Math.hypot(p.x - f.sx, p.y - f.sy) < 12 * this.m.S) monCard(this, f.mon, { foe: foeMul(run, e) });
     });
     this.input.keyboard?.on('keydown-SPACE', () => this.hitDrop());
     this.scale.on('resize', this.onResize = () => this.build()); this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); G.cond.onTick = null; G.cond.speed = 1; G.cond.state.drop = false; });
@@ -93,9 +93,13 @@ export class BattleScene extends Phaser.Scene {
     // your traits down the left, theirs down the right, the board between
     txt(this, r, xl, m.top + 40, 'YOUR TRAITS', 9, C.dim, 0, 0.5);
     this.traitCol(traitsOf(run), xl, m.top + 56, false);
-    const ft = teamTraits(this.foes.map(f => f.mon), []), fl = Object.entries(ft).filter(([, v]) => v.tier >= 0).sort((a, b) => b[1].tier - a[1].tier).slice(0, 5), cw = SIDE - 12;
+    const ft = teamTraits(this.foes.map(f => f.mon), []), fl = Object.entries(ft).filter(([, v]) => v.tier >= 0).sort((a, b) => b[1].tier - a[1].tier).slice(0, 4), cw = SIDE - 12;
     if (fl.length) txt(this, r, xr, m.top + 40, 'THEIR TRAITS', 9, C.dim, 1, 0.5);
     fl.forEach(([t, v], i) => { const ch = traitChip(this, r, xr - cw, m.top + 56 + i * 21, t, v.count, v.tier, { w: cw, label: `${TRAIT[t].name} ${v.count}` }); const z = this.add.zone(cw / 2, 0, cw, 20); ch.add(z); tap(this, z, cw, 20, () => traitCard(this, t, v.count), { noScale: true }); });
+    // what they will do that depends on where you stand, and where the leapers of both sides will come down
+    const plan = intel(this.foes).slice(0, 3); let iy = m.top + 50 + fl.length * 21 + (fl.length ? 14 : 0);
+    if (plan.length) { const y0 = iy - 8, bg = this.add.rectangle(xr + 4, y0, 10, 10, 0x0d0b1a, 0.55).setOrigin(1, 0); r.add(bg); let pw = 60; txt(this, r, xr, iy, 'THEIR PLAN', 9, C.dim, 1, 0.5); iy += 9; for (const line of plan) { const t = txt(this, r, xr, iy, line, 9, '#ffc0c8', 1, 0, { wrap: cw + 70, align: 'right' }); if (iy + t.height > m.UH - m.bot - 128) { t.destroy(); break; } pw = Math.max(pw, t.width); iy += t.height + 1; } bg.setSize(pw + 10, iy - y0 + 2); }
+    this.lands = leapPlan(fielded(run).map(a => ({ mon: a, c: a.slot[0], r: a.slot[1] })), this.foes, run.relics).map(l => ({ x: cellX(l.c, l.r), z: cellZ(l.r), team: l.team }));
     // do the elements favour you?
     let adv = 0; for (const a of fielded(run)) for (const f of this.foes) { const x = getSpecies(a.sp).elem, y = getSpecies(f.mon.sp).elem; if (beats(x, y)) adv++; if (beats(y, x)) adv--; }
     const nn = Math.max(1, fielded(run).length * this.foes.length), n = fielded(run).length, cap = teamCap(run), room = n < cap && benched(run).length;
@@ -198,9 +202,11 @@ export class BattleScene extends Phaser.Scene {
   update(time, ms) {
     const dt = Math.min(0.05, ms / 1000), run = this.run; if (!run || !this.ent) return;
     const v = { units: [], bench: null, benchN: 0, benchPos, side: SIDE * 2 / this.m.UW, hover: this.hover, cells: null, drag: null, beat: G.cond.pulse, drop: false }, A = G.atlas, d = this.drag && this.drag.moved ? this.drag : null;
+    const held = mon => (mon.gear || []).filter(Boolean).map(it => ({ icon: BASE[it.base].icon, c: RARITIES[it.rar].c })), de = d ? getSpecies(d.mon.sp).elem : null;
     if (!this.b) {
-      for (const f of this.foes) v.units.push({ frame: A.mon(f.mon), x: cellX(f.c, f.r), z: cellZ(f.r), team: 1, hp: null, star: f.mon.star, size: sizeOf(f.mon, f.boss), flip: 1, boss: f.boss, elem: getSpecies(f.mon.sp).elem, idle: true, shiny: f.mon.shiny });
-      for (const m of fielded(run)) { if (d && d.mon === m) continue; v.units.push({ frame: A.mon(m), x: cellX(m.slot[0], m.slot[1]), z: cellZ(m.slot[1]), team: 0, hp: null, star: m.star, size: sizeOf(m), flip: 1, elem: getSpecies(m.sp).elem, idle: true, shiny: m.shiny }); }
+      for (const f of this.foes) { const fe = getSpecies(f.mon.sp).elem; v.units.push({ frame: A.mon(f.mon), x: cellX(f.c, f.r), z: cellZ(f.r), team: 1, hp: null, star: f.mon.star, size: sizeOf(f.mon, f.boss), flip: 1, boss: f.boss, elem: fe, idle: true, shiny: f.mon.shiny, gear: held(f.mon), hint: de ? (beats(de, fe) ? 1 : beats(fe, de) ? -1 : 0) : 0 }); }
+      v.lands = this.lands;
+      for (const m of fielded(run)) { if (d && d.mon === m) continue; v.units.push({ frame: A.mon(m), x: cellX(m.slot[0], m.slot[1]), z: cellZ(m.slot[1]), team: 0, hp: null, star: m.star, size: sizeOf(m), flip: 1, elem: getSpecies(m.sp).elem, idle: true, shiny: m.shiny, gear: held(m) }); }
       const bn = benched(run); v.benchN = Math.max(BENCH, Math.min(2 * BENCH, benchCap(run)), bn.length);
       v.bench = bn.map((m, i) => { const q = benchPos(i); return { frame: A.mon(m), x: q.x, z: q.z, size: sizeOf(m), hidden: !!(d && d.mon === m) }; });
       if (d) { v.cells = 'mine'; v.drag = { frame: A.mon(d.mon), x: d.x, z: d.z, size: sizeOf(d.mon) }; }

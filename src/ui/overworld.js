@@ -1,10 +1,10 @@
 // The overworld: walk a zone, meet what lives there. All rules are in sim/run.js; this is the walking and the windows.
 import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss } from './kit.js';
-import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relicCard, WIDE } from './panels.js';
+import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relicCard, oddsRow, WIDE } from './panels.js';
 import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle } from './common.js';
 import { optionsSheet } from './title.js';
-import { mapOf, wardenOf, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf } from '../sim/run.js';
+import { mapOf, wardenOf, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf, oddsOf, prizeOf, foeMul } from '../sim/run.js';
 import { teamTraits } from '../sim/battle.js';
 import { T, walkable, findPath, BIOMES } from '../sim/zone.js';
 import { getSpecies } from '../data/species.js';
@@ -31,7 +31,7 @@ export class WorldScene extends Phaser.Scene {
     this.input.on('pointermove', p => { if (this.down && p.id === this.down.id && p.isDown && (this.time.now - this.down.t > 170 || Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14 * this.m.S)) this.steer = toCss(this, p.x, p.y); });
     this.input.on('pointerup', p => { if (!this.down || p.id !== this.down.id) return; const d = this.down; this.down = null; if (this.steer) { this.steer = null; return; } if (!this.modals && Math.hypot(p.x - d.x, p.y - d.y) < 14 * this.m.S) this.tapAt(toCss(this, p.x, p.y)); });
     this.scale.on('resize', this.onResize = () => this.build()); this.left = false; this.events.once('shutdown', () => { this.scale.off('resize', this.onResize); if (!this.left && G.run === run && !run.over) { this.savePos(); keep(run); } });
-    if (data.fresh) this.banner(zoneTitle(run), BIOMES[run.z.biome].elems.map(e => ELEM[e].name).join(' and ') + ' creatures live here');
+    if (data.fresh) this.banner(zoneTitle(run), BIOMES[run.z.biome].elems.map(e => ELEM[e].name).join(' and ') + ' creatures live here', oddsOf(run));
     else if (data.retreat) toast(this, 'You fall back to camp', C.red);
     else if (data.rankUp) toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan);
     // the warden has fallen: say so, and offer the way on at once (the gate also answers a tap, or the button)
@@ -146,11 +146,12 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; d.fillStyle(v.kind === 'warden' && v.done ? 0xa7f070 : col[v.kind], 1); d.fillCircle(mi.x + (v.dx + 0.5) * mi.k, mi.y + (v.dy + 0.5) * mi.k, v.kind === 'warden' || v.kind === 'camp' ? 2.6 : 1.9); }
     d.fillStyle(0x0d0b1a, 1); d.fillCircle(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 3.2); d.fillStyle(0xffffff, 1); d.fillCircle(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 2.3);
   }
-  banner(title, sub) {
+  banner(title, sub, odds) {
     const m = this.m, c = this.add.container(0, 0); this.root.add(c); c.setDepth(40);
-    const g = this.add.graphics(); g.fillStyle(0x0d0b1a, 0.7); g.fillRect(0, m.UH * 0.3 - 34, m.UW, 68); c.add(g);
+    const g = this.add.graphics(); g.fillStyle(0x0d0b1a, 0.7); g.fillRect(0, m.UH * 0.3 - 34, m.UW, odds ? 92 : 68); c.add(g);
     txt(this, c, m.cx, m.UH * 0.3 - 8, title, 26, C.gold, 0.5, 0.5, { bold: true }); txt(this, c, m.cx, m.UH * 0.3 + 18, sub, 12, C.text);
-    this.tweens.add({ targets: c, alpha: 0, delay: 2200, duration: 600, onComplete: () => c.destroy(true) });
+    if (odds) oddsRow(this, c, m.cx, m.UH * 0.3 + 40, odds, { center: true, size: 11, bold: true });
+    this.tweens.add({ targets: c, alpha: 0, delay: odds ? 3400 : 2200, duration: 600, onComplete: () => c.destroy(true) });
   }
   pause() {
     const run = this.run;
@@ -163,19 +164,20 @@ export class WorldScene extends Phaser.Scene {
   // ---------- encounters ----------
   foeRow(c, x, y, w, mons, o = {}) {
     const n = mons.length, cap = w > 400 ? 8 : 5, size = Math.min(52, (w - 4) / Math.max(4, Math.min(n, cap)) - 6), per = Math.min(n, cap), rows = Math.ceil(n / per);
-    mons.forEach((mn, i) => { const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), t = monTile(this, c, x + w / 2 + ((i % per) - (inRow - 1) / 2) * (size + 6), y + size / 2 + row * (size + 6), mn, size); tap(this, t, size, size, () => monCard(this, mn)); if (o.hint && wouldMerge(this.run, mn)) txt(this, c, t.x, t.y + size / 2 + 1, 'EVOLVES', 8, C.gold, 0.5, 0.5, { bold: true }); });
+    mons.forEach((mn, i) => { const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), t = monTile(this, c, x + w / 2 + ((i % per) - (inRow - 1) / 2) * (size + 6), y + size / 2 + row * (size + 6), mn, size); tap(this, t, size, size, () => monCard(this, mn, { foe: o.foe })); if (o.hint && wouldMerge(this.run, mn)) txt(this, c, t.x, t.y + size / 2 + 1, 'EVOLVES', 8, C.gold, 0.5, 0.5, { bold: true }); });
     const tr = teamTraits(mons, []), act = Object.entries(tr).filter(([, v]) => v.tier >= 0).sort((a, b) => b[1].tier - a[1].tier).slice(0, w > 400 ? 8 : 5); let tx = x + w / 2 - act.length * 27;
     const ty = y + rows * (size + 6) + 14; act.forEach(([t, v]) => { traitChip(this, c, tx, ty, t, v.count, v.tier, { w: 50 }); tx += 54; });
     return rows * (size + 6) + (act.length ? 30 : 4);
   }
   preview(v) {
     const run = this.run, e = v.e, k = e.kind, W = k === 'warden' ? wardenOf(run) : null;
-    const mons = k === 'pack' ? e.mons : foeTeam(run, e).map(p => p.mon), rows = Math.ceil(mons.length / 8);
-    const s = sheet(this, k === 'pack' ? (e.alpha ? 'ALPHA PACK' : 'WILD PACK') : k === 'rival' ? e.name.toUpperCase() : W.name.toUpperCase(), { w: 520, h: 196 + rows * 58 + (k === 'pack' ? 0 : 12), modal: k === 'rival', color: k === 'pack' ? (e.alpha ? C.gold : C.green) : C.red, border: k === 'pack' ? 0xa7f070 : 0xff5c7a });
+    const mons = k === 'pack' ? e.mons : foeTeam(run, e).map(p => p.mon), rows = Math.ceil(mons.length / 8), prize = k === 'pack' && !e.prize ? null : prizeOf(e);
+    const s = sheet(this, k === 'pack' ? (e.alpha ? 'ALPHA PACK' : 'WILD PACK') : k === 'rival' ? e.name.toUpperCase() : W.name.toUpperCase(), { w: 520, h: 196 + rows * 58 + (k === 'pack' ? 0 : 12) + (prize ? 34 : 0), modal: k === 'rival', color: k === 'pack' ? (e.alpha ? C.gold : C.green) : C.red, border: k === 'pack' ? 0xa7f070 : 0xff5c7a });
     let y = s.y + 2;
     if (k !== 'pack') { txt(this, s.c, s.cx, y + 8, k === 'rival' ? e.line : W.line, 11, C.text, 0.5, 0.5, { wrap: s.w - 10 }); y += 30; }
     else { txt(this, s.c, s.cx, y + 4, e.alpha ? 'Bigger, meaner, and always carrying something good.' : 'Win, and you may befriend one of them.', 11, C.dim); y += 20; }
-    y += this.foeRow(s.c, s.x, y, s.w, mons, { hint: k === 'pack' });
+    y += this.foeRow(s.c, s.x, y, s.w, mons, { hint: k === 'pack', foe: foeMul(run, e) });
+    if (prize) { txt(this, s.c, s.x + 4, y + 14, 'PRIZE', 10, C.gold, 0, 0.5, { bold: true }); itemRow(this, s.c, s.x + 50, y - 1, s.w - 50, prize, () => itemCard(this, prize)); }
     txt(this, s.c, s.cx, s.y + s.h - 50, k === 'warden' ? 'Defeat costs 2 hearts. Victory opens the way on.' : 'Defeat costs a heart.', 10, C.dim);
     const bw = (s.w - 8) / 2, by = s.y + s.h - 20;
     btn(this, s.c, s.x + bw / 2, by, bw, 36, k === 'rival' ? 'FALL BACK' : k === 'warden' ? 'NOT YET' : 'LEAVE', () => { s.close(); if (k === 'rival') { this.px = this.map.start.x; this.py = this.map.start.y; this.fol.x = this.px; this.fol.y = this.py + 0.9; this.savePos(); toast(this, 'You fall back to camp', C.dim); } }, {});
@@ -232,10 +234,9 @@ export class WorldScene extends Phaser.Scene {
     cell(3, 'Mend a heart', `${run.hearts}/${run.maxHearts}`, TUNE.healPrice, 'heart', 0xff5c7a, () => shop.heal(run), run.hearts >= run.maxHearts);
     const maxed = run.rank >= TUNE.maxRank;
     cell(4, `Train (+${TUNE.xpBuy} tamer XP)`, maxed ? 'max level' : `LV ${run.rank}: ${run.xp}/${TUNE.rankNeed[run.rank]}`, TUNE.xpPrice, 'arrow', 0x73eff6, () => { const up = shop.xp(run); if (up > 0) { G.audio.sfx('levelup'); toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan); } return up >= 0; }, maxed);
-    // what the camp stocks depends on your level, as it should
-    const odds = TUNE.shopOdds[Math.max(0, Math.min(TUNE.shopOdds.length - 1, run.rank - 3 + (run.zi >= 2 ? 1 : 0)))]; let ox = R.x;
-    txt(this, c, R.x, s.y + 172, maxed ? 'STOCK AT YOUR LEVEL' : 'STOCK AT YOUR LEVEL (train for rarer creatures)', 9, C.dim, 0, 0.5);
-    let oy = s.y + 187; odds.forEach((p, i) => { if (!p) return; const t = txt(this, c, ox, oy, `${RARITY_NAME[i + 1]} ${p}%`, 10, RARITY_CSS[i + 1], 0, 0.5); if (ox + t.width > R.x + R.w) { ox = R.x; oy += 14; t.setPosition(ox, oy); } ox += t.width + 10; });
+    // what turns up, here and in the grass, is a matter of the land: rarer creatures live further on
+    txt(this, c, R.x, s.y + 172, 'FOUND IN THIS LAND (rarer creatures live further on)', 9, C.dim, 0, 0.5);
+    oddsRow(this, c, R.x, s.y + 187, oddsOf(run), { w: R.w });
     const by = s.y + s.h - 16;
     btn(this, c, L.cx, by, L.w, 30, `NEW STOCK ${rerollPrice(run)}g`, () => { if (shop.reroll(run)) redo(); else G.audio.sfx('deny'); }, { size: 12, sfx: 'buy' }).setDisabled(run.gold < rerollPrice(run));
     btn(this, c, R.cx, by, R.w, 30, 'PARTY', () => partyScreen(this, run, { onChange: redo }), { size: 12, icon: 'paw' });
@@ -245,6 +246,7 @@ export class WorldScene extends Phaser.Scene {
     const s = sheet(this, final ? 'THE MAESTRO IS SILENT' : 'THE WAY ON', { h: 210, color: C.gold });
     const next = run.zi + 1 < TUNE.zones ? BIOMES[run.order[run.zi + 1]].name : 'the deep wilds, where nothing is the same twice';
     txt(this, s.c, s.x + 4, s.y + 4, final ? 'Five lands, five wardens, one chorus: yours. You can go home a legend, or walk on into the deep wilds, where the lands shuffle and the foes keep growing.' : `Beyond the gate lies ${next}. You cannot come back.`, 12, C.text, 0, 0, { wrap: s.w - 8 });
+    if (!final) { txt(this, s.c, s.x + 4, s.y + 44, 'Found there:', 10, C.dim, 0, 0.5); oddsRow(this, s.c, s.x + 4, s.y + 60, TUNE.odds[Math.min(TUNE.odds.length - 1, run.zi + 1)], { w: s.w - 8, size: 11, bold: true }); }
     if (left + chests) txt(this, s.c, s.x + 4, s.y + 86, `Still here: ${left ? left + ' wild pack' + (left > 1 ? 's' : '') : ''}${left && chests ? ', ' : ''}${chests ? chests + ' unopened find' + (chests > 1 ? 's' : '') : ''}.`, 11, C.pink, 0, 0, { wrap: s.w - 8 });
     const bw = (s.w - 8) / 2, by = s.y + s.h - 20, go = () => { s.close(); this.left = true; nextZone(run); keep(run); zoneSong(run); G.audio.sfx('wave'); G.world.flash(0xffffff, 0.8); this.scene.restart({ fresh: true }); };
     if (final) { btn(this, s.c, s.x + bw / 2, by, bw, 36, 'GO HOME', () => { s.close(); endRun(this, run); }, { fill: 0x2a4a30, border: 0xa7f070 }); btn(this, s.c, s.x + bw * 1.5 + 8, by, bw, 36, 'GO DEEPER', go, { fill: 0x3a2040, border: 0xff5ccd }); }

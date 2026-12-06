@@ -17,10 +17,12 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
 1. **Explore** a hand-sized zone that runs left to right: tap or drag to walk. Wild packs roam the tall grass,
    rivals guard the road, chests and a shrine hide in side glades, a camp sells supplies, and a Warden bars the
    gate at the eastern end.
-2. **Place** your team on your half of a 7×8 hex board (drag up from the bench, tap to inspect). **Your tamer
-   level is your team size**: level 2 fields two creatures, level 8 fields eight, and eight is the limit. Levels
-   come from battle XP or from training at camp; the camp also stocks rarer creatures the higher your level.
-   Creatures themselves have no levels: a creature only grows by **evolving**.
+2. **Choose, arm and place** your team on your half of a 7×8 hex board (drag up from the bench, tap to
+   inspect). **Your tamer level is your team size**: level 2 fields two creatures, level 8 fields eight, and
+   eight is the limit. Levels come from battle XP or from training at camp. Creatures themselves have no
+   levels: a creature only grows by **evolving**. Before the fight you see the enemy's traits, what each of them
+   holds, where their Stalkers will land, and **their plan**: the few things they will do that depend on where
+   you stand.
 3. **Watch the fight.** Creatures act on their own, eight sim ticks to a beat, and cast on the half-beat.
    Damage fills the **DROP** meter: hit it and your team speeds up while the band lets loose. Tap a foe to mark
    it as the focus target.
@@ -30,6 +32,45 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
 5. Beat the Warden, take one of three **relics**, and the gate opens to the next land. Five lands make an expedition; after that the
    deep wilds go on for as long as you last. Renown earned along the way buys permanent upgrades, and each win
    unlocks the next Ascension.
+
+## Three decisions win a fight
+
+Fights are tuned so that an even one is decided by you, not by a stat check. `tools/levers.mjs` measures it:
+it takes fights from real expeditions, scales each enemy until the AUTO button wins half the time, then replays
+them changing one decision at a time. See *Balance* below for the numbers.
+
+- **Who fights.** Traits wake in pairs, and every element is strong against two others and weak to two
+  (1.5× dealt, 0.7× taken the other way). While you carry a creature over the board, each foe is ringed green
+  or red for that match-up.
+- **What they hold.** Items do a job: fangs, claws and eyes for attackers; orbs and bells for casters; hides,
+  shells and talismans for whoever stands in front. A card says who an item suits, and EQUIP BEST follows it.
+  Enemies hold items too. The best one a rival, a Warden or a flagged pack holds is shown before the fight as
+  the **prize**, and it is what you win.
+- **Where they stand.** Foes strike whoever is nearest. Enemy teams come in different formations (massed in
+  the middle, on a flank, split, spread wide), Stalkers leap to the far row at the first beat (the landing cells
+  are marked), and lines, blasts, cleaves and stuns all depend on who stands beside whom.
+
+## Five rarities, and a partner you do not choose
+
+- Every species is **Common, Uncommon, Rare, Epic or Mythic**. A rarer creature has a stronger body
+  (×1, 1.16, 1.36, 1.62, 1.95) and a more steeply stronger ability (×1, 1.2, 1.45, 1.8, 2.3), and an
+  anomaly's ability is drawn from a pool its rarity unlocks.
+- **Each land leans rarer than the last.** One table decides what you meet in the grass, what the camp sells
+  and what your first partner can be; the arrival banner, the camp and the gate all show it.
+
+  | land | Common | Uncommon | Rare | Epic | Mythic |
+  |---|---|---|---|---|---|
+  | 1 | 70% | 25% | 5% | | |
+  | 2 | 45% | 35% | 17% | 3% | |
+  | 3 | 28% | 32% | 28% | 10% | 2% |
+  | 4 | 18% | 25% | 32% | 19% | 6% |
+  | 5 | 10% | 18% | 32% | 28% | 12% |
+  | beyond | 5% | 12% | 28% | 32% | 23% |
+
+  Rivals and Wardens draw from one land ahead.
+- **Your first partner is random**: drawn by the expedition's seed at the first land's odds from every
+  species of that rarity (22 possible partners), so each expedition starts from a different corner of the
+  roster. The *Good Omen* upgrade draws it one or two lands further on.
 
 ## What makes a build
 
@@ -47,7 +88,7 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
   generator, plus **anomalies**: seeded one-off species that each zone breeds, so the roster never ends.
 - **Quirks** (one or two per creature), **aspects** (an extra element, where there is room), **shinies**.
 - **Loot**: six rarities, rolled affixes, and legendary powers (echo casts, phoenix, trait emblems, ...).
-  Two held items per creature.
+  Two held items per creature, and an item on the right creature is worth far more than on the wrong one.
 - **Relics** (run-wide rules), **shrine boons** (splice an element, force an evolution, blood pacts, ...).
 - **Your team is the band.** Every element is a genre (Fire metal, Frost jazz, Volt funk, Void synthwave,
   Nature celtic, Steel chip-rock, Arcane baroque, anomalies latin). The mix follows who is on the board, the
@@ -72,11 +113,10 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
 ```sh
 npm install
 npm run dev        # Vite dev server (entry: dev.html)
-npm run sim        # headless balance bot: node tools/sim.mjs [runs] [ascension]
+npm run sim        # headless bot: node tools/sim.mjs [runs] [ascension] [auto|careless|careful] [hearts] [first seed]
 npm run deploy     # single-file build -> index.html at the repo root
-npm test           # the rules that must not drift (16 assert-based checks)
+npm test           # the rules that must not drift (21 assert-based checks)
+node tools/levers.mjs 150      # how far each decision moves an even fight
+node tools/tune.mjs 10 400 9   # refit the enemy trim to target win rates
 node tools/sheet.mjs out.png   # contact sheet of every species and form
 ```
-
-The balance bot plays whole expeditions with a greedy policy; at the current tuning it wins roughly half its runs at
-Ascension 0 and about a third at Ascension 2. Treat those as a relative yardstick, not as human win rates.

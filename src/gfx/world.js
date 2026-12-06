@@ -318,6 +318,7 @@ export class World {
     // bench strip
     if (v.bench) { for (let i = 0; i < v.benchN; i++) { const q = v.benchPos(i); this.dec.add('disc', q.x, 0.03, q.z, 0.74, 0.5, i < v.bench.length ? 0x2a3650 : 0x1c2433, 0, 0, 1); } for (const u of v.bench) if (!u.hidden) this.mon(u.frame, u.x, 0, u.z, u.size * 1.0, { bob: 0 }); }
     for (const u of v.units) this.unit(u, v);
+    for (const l of v.lands || []) { const c = l.team === 1 ? 0xff3355 : 0x5aa2ff, k = 0.8 + 0.08 * Math.sin(t * 6); A.add('ringthin', l.x, 0.075, l.z, k, k, c, 1.3, t * 2, 1); M.spr('c_stalker', l.x, 0.28 + 0.06 * Math.sin(t * 5), l.z, 0.55, c); }
     if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35); }
     if (v.mark) { const k = 1.5 + 0.12 * Math.sin(t * 8); A.add('ringthin', v.mark.x, 0.07, v.mark.z, k, k, 0xff3355, 1.4, t * 3, 1); A.add('ringthin', v.mark.x, 0.08, v.mark.z, k * 0.7, k * 0.7, 0xffffff, 0.8, -t * 3, 1); M.spr('g_bang', v.mark.x, v.mark.top || 1.9, v.mark.z, 0.8, 0xff3355); }
     if (v.drop) { A.add('ring', 0, 0.08, 1.5, 9 + v.beat, 9 + v.beat, 0xff5ccd, 0.5, t, 1); }
@@ -336,7 +337,13 @@ export class World {
     if (u.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1 + u.x; A.add('spark', u.x + Math.cos(a) * 0.42 * size, 0.5 + 0.35 * Math.sin(a * 1.7) + 0.3 * size, u.z + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
     if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, top + 0.05, u.z + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
     if (u.burn && Math.random() < 0.15) this.parts.push({ x: u.x + (Math.random() - 0.5) * 0.4, y: 0.6, z: u.z, vx: 0, vy: 1.6, vz: 0, life: 0.3, max: 0.3, color: 0xff7a3d, size: 0.14, grav: 0 });
-    if (u.hp == null) { if (u.star > 1) for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.24, top + 0.08, u.z + 0.01, 0.42, u.star === 3 ? 0xffd24d : 0xc8d8ea); return; }
+    if (u.hp == null) {
+      // before the fight: its stars, what it holds, and (while you carry a creature) whether that creature beats it
+      if (u.star > 1) for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.24, top + 0.08, u.z + 0.01, 0.42, u.star === 3 ? 0xffd24d : 0xc8d8ea);
+      const gy = top + (u.star > 1 ? 0.34 : 0.1); (u.gear || []).forEach((it, k, a) => { const gx = u.x + (k - (a.length - 1) / 2) * 0.38; M.add('px', gx, gy - 0.03, u.z + 0.012, 0.35, 0.35, 0x0d0b1a); M.spr(it.icon, gx, gy, u.z + 0.014, 0.5, it.c); });
+      if (u.hint) { const c = u.hint > 0 ? 0x6fe07a : 0xff5c7a, k = 1.25 * size + 0.08 * Math.sin(t * 7); A.add('ringthin', u.x, 0.07, u.z, k, k, c, 1.5, 0, 1); A.add('glow', u.x, 0.05, u.z, 1.8 * size, 1.8 * size, c, 0.5, 0, 1); }
+      return;
+    }
     // bars: health (with shield), mana, star pips
     const bw = 0.82 * Math.min(1.4, size), by = top + 0.12, hp = Math.max(0, Math.min(1, u.hp)), shd = Math.min(1 - hp + 0.3, u.shield || 0);
     M.add('px', u.x, by - 0.02, u.z + 0.01, bw + 0.06, 0.2, 0x0d0b1a);

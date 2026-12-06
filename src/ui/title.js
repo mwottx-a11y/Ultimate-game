@@ -1,19 +1,14 @@
 // Title: continue or start an expedition, the codex, the Renown shop, options.
 import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, panel, box, tap, monTile, traitChip, scroller, toast } from './kit.js';
-import { sheet, confirm, monCard, traitRow, WIDE } from './panels.js';
+import { sheet, confirm, monCard, traitRow, oddsRow, WIDE } from './panels.js';
 import { zoneSong } from './common.js';
 import { save, persist, loadRun, clearRun, saveRun, metaLvl, buyMeta, resetSave } from '../save.js';
-import { newRun, TUNE } from '../sim/run.js';
+import { newRun, starterOf, TUNE } from '../sim/run.js';
 import { SPECIES, SPECIES_IDS, STARTERS, getSpecies, spName, abilityText } from '../data/species.js';
-import { ELEM, RARITY_CSS } from '../data/core.js';
+import { ELEM, RARITY_CSS, RARITY_NAME, COST_AB } from '../data/core.js';
 import { META } from '../data/relics.js';
 
-export function starterPool() {
-  const n = 3 + metaLvl('scout'), out = STARTERS.slice(0, n);
-  for (const id of SPECIES_IDS) if (!out.includes(id) && SPECIES[id].cost <= 2 && (save.codex[id]?.c || 0) >= 2) out.push(id);   // evolve it once and it will follow you from the start
-  return out;
-}
 
 export class TitleScene extends Phaser.Scene {
   constructor() { super('title'); }
@@ -21,7 +16,7 @@ export class TitleScene extends Phaser.Scene {
     G.run = null; G.cond.onTick = null; G.cond.pace = 0.9; G.cond.state.drop = false; G.cond.state.boss = false; G.cond.state.prog = 0.35; G.cond.setMeter(4, 4);
     G.world.setBiome('meadow'); G.world.resetFx();
     G.audio.setMix({ nature: 2, arcane: 1, volt: 1 }, { first: 'nature', now: true }); G.audio.newSong(20260 + (save.stats.runs || 0), { intro: true }); G.audio.muffle(false);
-    const pool = starterPool();
+    const pool = STARTERS;                               // the title's parade
     this.frames = [0, 1, 2, 3].map(i => G.atlas.monSp(pool[(i + (save.stats.runs || 0)) % pool.length], i === 0 ? 2 : 1));
     this.build();
     this.scale.on('resize', this.onResize = () => this.build()); this.events.once('shutdown', () => this.scale.off('resize', this.onResize));
@@ -47,34 +42,37 @@ export class TitleScene extends Phaser.Scene {
     if (m.UH > m.UW) txt(this, r, m.cx, m.cy + 150, 'turn your phone sideways', 20, C.gold, 0.5, 0.5, { bold: true });
   }
   resume(run) { G.run = run; zoneSong(run); this.scene.start('world'); }
-  begin(starter, asc) {
-    clearRun(); save.asc = asc; persist();
-    const run = G.run = newRun({ seed: (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, starter, meta: save.meta, asc });
+  begin(seed, asc) {
+    clearRun(); save.asc = asc; save.nextSeed = 0; persist();
+    const run = G.run = newRun({ seed, meta: save.meta, asc });
     saveRun(run); zoneSong(run);
     if (!save.seenHelp) { save.seenHelp = true; persist(); howTo(this, () => this.scene.start('world')); } else this.scene.start('world');
   }
+  // Nobody chooses their partner. The next expedition's seed is kept until it sets out, so looking twice changes nothing.
   pickStarter() {
-    const pool = starterPool(), per = pool.length > 15 ? 6 : 5, pitch = pool.length > 15 ? 48 : 58, tile = pitch - 6, s = sheet(this, 'CHOOSE YOUR PARTNER', { w: WIDE, h: 300 }), L = s.L, R = s.R;
-    let sel = pool[0], asc = Math.min(save.asc || 0, save.maxAsc), info = null;
-    const tiles = pool.map((id, i) => { const t = monTile(this, s.c, L.x + pitch / 2 + (i % per) * pitch, s.y + pitch / 2 + 2 + Math.floor(i / per) * pitch, { sp: id, star: 1 }, tile); tap(this, t, tile, tile, () => { sel = id; G.audio.sfx('pick'); show(); }); return t; });
-    txt(this, s.c, L.x, s.y + s.h - 10, 'Evolve a common creature once and it joins this list for good.', 9, C.dim, 0, 0.5);
-    const y0 = s.y + 2;
+    if (!save.nextSeed) { save.nextSeed = ((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0) || 1; persist(); }
+    const seed = save.nextSeed, id = starterOf(seed, metaLvl('scout')), sp = getSpecies(id), s = sheet(this, 'YOUR PARTNER', { w: WIDE, h: 300 }), L = s.L, R = s.R, c = s.c;
+    let asc = Math.min(save.asc || 0, save.maxAsc), info = null;
+    // left: who the first land sent
+    const rays = img(this, c, L.cx, s.y + 80, 'glow', 9, ELEM[sp.elem].c).setAlpha(0.5); this.tweens.add({ targets: rays, scale: 11 * rays.u, alpha: 0.25, duration: 800, yoyo: true, repeat: -1 });
+    const spr = img(this, c, L.cx, s.y + 84, G.atlas.monSp(id, 1), 6); spr.setScale(0); this.tweens.add({ targets: spr, scale: 6 * spr.u, duration: 380, ease: 'Back.Out' });
+    txt(this, c, L.cx, s.y + 152, sp.names[0], 22, ELEM[sp.elem].css, 0.5, 0.5, { bold: true });
+    txt(this, c, L.cx, s.y + 172, `${RARITY_NAME[sp.cost]}${sp.traits.length === 1 ? ' · Feral' : ''}`, 12, RARITY_CSS[sp.cost], 0.5, 0.5, { bold: true });
+    txt(this, c, L.cx, s.y + 196, 'The first land chooses for you, and never the same way twice. Build the team around what you are given.', 10, C.dim, 0.5, 0, { wrap: L.w - 20, align: 'center' });
+    oddsRow(this, c, L.cx, s.y + s.h - 12, TUNE.odds[Math.min(TUNE.odds.length - 1, metaLvl('scout'))], { center: true });
+    // right: what it is
+    const y0 = s.y + 2, g = this.add.graphics(); box(g, R.x, y0, R.w, 150, 0x16142c, ELEM[sp.elem].c); c.add(g);
+    traitRow(this, c, R.x + 8, y0 + 16, sp.traits, { w: 70 });
+    txt(this, c, R.x + 8, y0 + 36, sp.ab.name, 13, ELEM[sp.elem].css, 0, 0.5, { bold: true });
+    txt(this, c, R.x + 8, y0 + 48, abilityText(sp.ab, COST_AB[sp.cost]), 11, C.text, 0, 0, { wrap: R.w - 16 });
+    txt(this, c, R.x + 8, y0 + 104, `${sp.traits.length === 1 ? 'Feral: one trait, and stronger alone. ' : sp.traits.length === 3 ? 'Three traits: it fits almost any team. ' : ''}Evolves into ${sp.names[1]}, then ${sp.names[2]}: find two more ${sp.names[0]}s.`, 10, C.dim, 0, 0, { wrap: R.w - 16 });
     const show = () => {
-      if (info) info.destroy(true); info = this.add.container(0, 0); s.c.add(info);
-      tiles.forEach((t, i) => t.setAlpha(pool[i] === sel ? 1 : 0.55));
-      const sp = getSpecies(sel), g = this.add.graphics(); box(g, R.x, y0, R.w, 162, 0x16142c, ELEM[sp.elem].c); info.add(g);
-      info.add(img(this, null, R.x + 40, y0 + 46, G.atlas.monSp(sel, 1), 4));
-      txt(this, info, R.x + 84, y0 + 16, sp.names[0], 18, ELEM[sp.elem].css, 0, 0.5, { bold: true });
-      traitRow(this, info, R.x + 84, y0 + 38, sp.traits, { w: 62 });
-      txt(this, info, R.x + 84, y0 + 54, `${sp.ab.name}: ${abilityText(sp.ab, 1)}`, 10, C.text, 0, 0, { wrap: R.w - 92 });
-      txt(this, info, R.x + 8, y0 + 112, `${sp.traits.length === 1 ? 'A feral creature: one trait, and stronger alone. ' : sp.traits.length === 3 ? 'Three traits: it fits almost any team. ' : ''}Grows into ${sp.names[1]}, then ${sp.names[2]}: find two more ${sp.names[0]}s.`, 10, C.dim, 0, 0, { wrap: R.w - 16 });
-      if (save.maxAsc > 0) {
-        txt(this, info, R.cx, y0 + 178, `ASCENSION ${asc}`, 13, asc ? C.pink : C.dim, 0.5, 0.5, { bold: true }); txt(this, info, R.cx, y0 + 193, asc ? `Foes +${Math.round(asc * TUNE.ascMul * 100)}% · Renown +${asc * 25}%` : 'The standard expedition', 9, C.dim);
-        btn(this, info, R.cx - 100, y0 + 184, 34, 26, '−', () => { asc = Math.max(0, asc - 1); show(); }, {}); btn(this, info, R.cx + 100, y0 + 184, 34, 26, '+', () => { asc = Math.min(save.maxAsc, asc + 1); show(); }, {});
-      }
+      if (info) info.destroy(true); info = this.add.container(0, 0); c.add(info); if (save.maxAsc <= 0) return;
+      txt(this, info, R.cx, y0 + 172, `ASCENSION ${asc}`, 13, asc ? C.pink : C.dim, 0.5, 0.5, { bold: true }); txt(this, info, R.cx, y0 + 188, asc ? `Foes +${Math.round(asc * TUNE.ascMul * 100)}% · Renown +${asc * 25}%` : 'The standard expedition', 9, C.dim);
+      btn(this, info, R.cx - 100, y0 + 178, 34, 26, '−', () => { asc = Math.max(0, asc - 1); show(); }, {}); btn(this, info, R.cx + 100, y0 + 178, 34, 26, '+', () => { asc = Math.min(save.maxAsc, asc + 1); show(); }, {});
     };
     show();
-    btn(this, s.c, R.cx, s.y + s.h - 22, 200, 40, 'SET OUT', () => { s.close(); this.begin(sel, asc); }, { fill: 0x2a4a30, border: 0xa7f070, size: 17, sfx: 'levelup' });
+    btn(this, c, R.cx, s.y + s.h - 22, 200, 40, 'SET OUT', () => { s.close(); this.begin(seed, asc); }, { fill: 0x2a4a30, border: 0xa7f070, size: 17, sfx: 'levelup' });
   }
   codex() {
     const s = sheet(this, 'CODEX', { w: WIDE }), ids = SPECIES_IDS.slice().sort((a, b) => SPECIES[a].cost - SPECIES[b].cost), anoms = Object.keys(save.codex).filter(id => id[0] === 'x' && id.length === 9);
@@ -141,12 +139,12 @@ export function optionsSheet(scene, onChange, extra) {
 
 export function howTo(scene, done) {
   const s = sheet(scene, 'HOW TO PLAY', { w: WIDE, h: 318, onClose: done }), L = [
-    ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Wild packs roam the tall grass, rivals guard the road, and a Warden bars the way to the next land.'],
-    ['sword', 0xff5c7a, 'FIELD A TEAM', 'Your level is how many creatures you may field, up to eight. Drag them onto your half of the board: tanks in front, shooters behind.'],
-    ['star', 0xffcd75, 'SHARE TRAITS', 'Every creature has one to three traits: an element, usually a class, sometimes a tribe. Field two or more that share one and it wakes.'],
-    ['note', 0xff5ccd, 'HIT THE DROP', 'Damage fills the meter. Tap DROP and your whole team speeds up while the band lets loose. Tap a foe to mark it as the target.'],
-    ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them. Three of the same creature merge into its next form.'],
-    ['heart', 0xff5c7a, 'HEARTS', 'A lost fight costs a heart. Lose them all and the expedition ends. Renown carries over, always.'],
+    ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Packs roam the grass, rivals guard the road, a Warden bars the gate. Each land holds rarer creatures than the last: Common, Uncommon, Rare, Epic, Mythic.'],
+    ['star', 0xffcd75, 'CHOOSE WHO FIGHTS', 'Your level is how many you may field, up to eight. Two or more that share a trait wake it, and every element beats two others. Your first partner is chosen for you.'],
+    ['sword', 0xff5c7a, 'PLACE THEM WELL', 'Foes strike whoever is nearest: tanks in front, shooters behind. Then read THEIR PLAN. Leapers, piercing lines and blasts all depend on where you stand.'],
+    ['i_fang', 0xffffff, 'ARM THEM RIGHT', 'Fangs for attackers, orbs for casters, shells for whoever stands in front. Foes hold items too, and the best one they hold is your prize.'],
+    ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them. Creatures have no levels: three of a kind merge into the next form.'],
+    ['heart', 0xff5c7a, 'HEARTS AND THE DROP', 'A lost fight costs a heart; lose them all and the expedition ends. In a fight, damage fills the meter: tap DROP to speed your team up.'],
   ];
   L.forEach(([ic, tint, h, d], i) => { const col = i % 2 ? s.R : s.L, y = s.y + 4 + Math.floor(i / 2) * 74; s.c.add(img(scene, null, col.x + 16, y + 14, ic, 3, tint)); txt(scene, s.c, col.x + 40, y, h, 13, C.gold, 0, 0, { bold: true }); txt(scene, s.c, col.x + 40, y + 16, d, 10, C.text, 0, 0, { wrap: col.w - 44 }); });
   btn(scene, s.c, s.cx, s.y + s.h - 20, 160, 34, 'GOT IT', () => s.close(), { fill: 0x2a4a30, border: 0xa7f070 });
