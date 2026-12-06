@@ -1,4 +1,4 @@
-// The bestiary. Thirty hand-made creatures, plus anomalies: species generated from a seed,
+// The bestiary. Sixty hand-made creatures, plus anomalies: species generated from a seed,
 // different in every expedition. A species is { id, names[3], elem, cls, cost, plan, col[3], look, ab, tribe, feral, traits }.
 // `cls` is always the stat block; it is only a trait when the creature is not feral.
 import { rng, hashStr, mix32 } from '../rng.js';
@@ -43,16 +43,55 @@ const RAW = [
   ['hollowisp', ['Hollowisp', 'Nullshade', 'Voidmaw'], 'void', 'seer', 3, 'ghost', [0x3a2a6b, 0x9a6bff, 0x73eff6], { eyes: 'one' }, { t: 'curse', name: 'Hollow Stare', p: 140, vuln: 30, dur: 5 }],
   ['dreglet', ['Dreglet', 'Abyssal', 'Leviathane'], 'void', 'bulwark', 4, 'blob', [0x4a2f7a, 0xff5ccd, 0xc8f4ff], { horns: 2, eyes: 'many', spikes: 1 }, { t: 'drain', name: 'Devour', p: 260, heal: 1 }],
   ['riftling', ['Riftling', 'Rendwraith', 'Oblivion'], 'void', 'striker', 5, 'biped', [0x2a1f4a, 0x9a6bff, 0xff5c7a], { horns: 2, wings: 1, tail: 'thin', eyes: 'glow' }, { t: 'strike', name: 'Annihilate', p: 280, r: 1, stun: 1 }],
+  // ---- the second thirty. A bigger bestiary is what makes stars scarce: the camp's stock is drawn from all of it, so the
+  // odds that a roll shows the one creature you are collecting halve. These have one name: stars no longer rename anyone.
+  // fire
+  ['ashpup', ['Ashpup'], 'fire', 'stalker', 1, 'beast', [0x7a6a6a, 0xffc8a0, 0xff5c3d], { ears: 'point', tail: 'bush', pattern: 'belly' }, { t: 'leap', name: 'Cinder Lunge', p: 205, burn: 1 }],
+  ['cinderfly', ['Cinderfly'], 'fire', 'seer', 1, 'bug', [0xff8a3d, 0x3a2a2a, 0xffe14d], { wings: 2, fly: 1, eyes: 'dot' }, { t: 'bolt', name: 'Spark Spit', p: 240 }],
+  ['hearthling', ['Hearthling'], 'fire', 'mender', 2, 'blob', [0xffb347, 0xfff1a8, 0xff5c3d], { eyes: 'cute', gem: 1 }, { t: 'heal', name: 'Warm Glow', p: 240, n: 2 }],
+  ['scorchid', ['Scorchid'], 'fire', 'ranger', 3, 'plant', [0xd9482b, 0xffc04d, 0x5fb04a], { eyes: 'dot' }, { t: 'volley', name: 'Petal Flare', p: 90, n: 5 }],
+  ['slagmaw', ['Slagmaw'], 'fire', 'striker', 5, 'serpent', [0x7a2a2a, 0xff8a3d, 0xffe14d], { horns: 2, crest: 1, eyes: 'glow' }, { t: 'strike', name: 'Slag Bite', p: 290, r: 1, burn: 1 }],
+  // nature
+  ['budlet', ['Budlet'], 'nature', 'mender', 1, 'plant', [0x8fd06a, 0xfff1a8, 0xff9ad8], { eyes: 'cute' }, { t: 'heal', name: 'Sap Drip', p: 225, n: 1 }],
+  ['briarhog', ['Briarhog'], 'nature', 'striker', 2, 'beast', [0x3f6b3a, 0xc8e08a, 0xff8ab0], { ears: 'point', spikes: 1, tail: 'thin', pattern: 'stripes' }, { t: 'strike', name: 'Briar Rush', p: 215, r: 1 }],
+  ['barkhorn', ['Barkhorn'], 'nature', 'bulwark', 3, 'golem', [0x6b4a2f, 0x7ddc5a, 0xffe2a8], { horns: 2, pattern: 'cracks' }, { t: 'taunt', name: 'Heartwood', p: 320, dur: 4, armor: 50 }],
+  ['gladewing', ['Gladewing'], 'nature', 'ranger', 4, 'bird', [0x3f8a4a, 0xf0e08a, 0xff8ab0], { crest: 1 }, { t: 'chain', name: 'Thorn Ricochet', p: 150, n: 4 }],
+  // volt
+  ['wattlet', ['Wattlet'], 'volt', 'striker', 1, 'biped', [0xffe14d, 0x4d6bff, 0xffffff], { ears: 'long', tail: 'bolt' }, { t: 'frenzy', name: 'Jitters', as: 55, ls: 10, dur: 5 }],
+  ['croakwatt', ['Croakwatt'], 'volt', 'bulwark', 2, 'blob', [0x4aa8d9, 0xffe14d, 0xffffff], { eyes: 'dot', spikes: 1 }, { t: 'slam', name: 'Thunderclap', p: 140, stun: 1.25 }],
+  ['ampwing', ['Ampwing'], 'volt', 'stalker', 3, 'bird', [0x2f3a6b, 0xffe14d, 0x73eff6], { crest: 1, tail: 'bolt' }, { t: 'leap', name: 'Dive Circuit', p: 245, splashStun: 0.75 }],
+  ['coilisk', ['Coilisk'], 'volt', 'mender', 5, 'serpent', [0x73eff6, 0xffe14d, 0xffffff], { crest: 1, gem: 1, fly: 1 }, { t: 'ward', name: 'Charged Aegis', p: 260, n: 9 }],
+  // steel
+  ['tinhop', ['Tinhop'], 'steel', 'stalker', 1, 'bug', [0xa9b8c8, 0x5d6b82, 0xff7a3d], { eyes: 'dot', pattern: 'plates' }, { t: 'leap', name: 'Spring Heel', p: 200 }],
+  ['lodeling', ['Lodeling'], 'steel', 'seer', 2, 'ghost', [0x8c9bb0, 0x3b5dc9, 0xff5c7a], { eyes: 'one' }, { t: 'blast', name: 'Magnet Pulse', p: 180, r: 1 }],
+  ['scrapjaw', ['Scrapjaw'], 'steel', 'striker', 3, 'beast', [0x6b7688, 0xc8a04a, 0xff5c3d], { ears: 'point', tail: 'thin', pattern: 'plates' }, { t: 'execute', name: 'Shear', p: 240 }],
+  ['glaivern', ['Glaivern'], 'steel', 'ranger', 5, 'bird', [0xdfe8f2, 0x5d6b82, 0x73eff6], { crest: 1, horns: 1 }, { t: 'line', name: 'Glaive Flight', p: 300, stun: 0.75 }],
+  // frost
+  ['frostmite', ['Frostmite'], 'frost', 'ranger', 1, 'bug', [0xcfeeff, 0x73b8f6, 0x3b5dc9], { eyes: 'many' }, { t: 'volley', name: 'Ice Needles', p: 80, n: 3 }],
+  ['driftcap', ['Driftcap'], 'frost', 'seer', 2, 'plant', [0xe8f6ff, 0x9ad4f6, 0xc8a0ff], { eyes: 'dot' }, { t: 'curse', name: 'Numbing Spores', p: 130, vuln: 25, dur: 5 }],
+  ['sleetcat', ['Sleetcat'], 'frost', 'stalker', 3, 'beast', [0xdfeefc, 0x8fb8e0, 0xffcd75], { ears: 'point', tail: 'thin', pattern: 'spots' }, { t: 'leap', name: 'Black Ice', p: 235 }],
+  ['floehorn', ['Floehorn'], 'frost', 'bulwark', 4, 'beast', [0x2f4a8a, 0xf4fbff, 0x73eff6], { ears: 'none', horns: 2, tail: 'none', pattern: 'plates' }, { t: 'nova', name: 'Glacier Stomp', p: 180, r: 2, stun: 1.25, shield: 300 }],
+  // arcane
+  ['wandlet', ['Wandlet'], 'arcane', 'seer', 1, 'biped', [0xc8a0ff, 0xfff1a8, 0x73eff6], { ears: 'long', gem: 1 }, { t: 'bolt', name: 'Glint', p: 245 }],
+  ['hexpaw', ['Hexpaw'], 'arcane', 'stalker', 2, 'beast', [0x8a5ad9, 0xffc8ec, 0xffcd75], { ears: 'point', tail: 'bush', pattern: 'stars' }, { t: 'execute', name: 'Hexed Claw', p: 215 }],
+  ['oraclam', ['Oraclam'], 'arcane', 'bulwark', 3, 'blob', [0xb06bd9, 0xfff1a8, 0x73eff6], { gem: 1, eyes: 'one', spikes: 1 }, { t: 'ward', name: 'Pearl Ward', p: 240, n: 3 }],
+  ['lullabat', ['Lullabat'], 'arcane', 'mender', 4, 'fairy', [0x6b4ab0, 0xffc8ec, 0xfff1a8], { wings: 2, fly: 1, ears: 'point' }, { t: 'heal', name: 'Lullaby', p: 200, n: 3 }],
+  // void
+  ['murkit', ['Murkit'], 'void', 'ranger', 1, 'ghost', [0x6b4a9a, 0x2a1f4a, 0x73eff6], { eyes: 'dot' }, { t: 'volley', name: 'Murk Darts', p: 85, n: 3 }],
+  ['nullmoth', ['Nullmoth'], 'void', 'ranger', 2, 'bug', [0x3a2a6b, 0xff5ccd, 0xc8f4ff], { wings: 2, fly: 1, pattern: 'spots' }, { t: 'chain', name: 'Dust of Nothing', p: 125, n: 3 }],
+  ['duskhound', ['Duskhound'], 'void', 'striker', 3, 'beast', [0x3a2f5a, 0x9a6bff, 0xff5c7a], { ears: 'point', tail: 'thin', eyes: 'glow' }, { t: 'drain', name: 'Gloam Feast', p: 230, heal: 1 }],
+  ['shadeling', ['Shadeling'], 'void', 'mender', 4, 'ghost', [0x9a6bff, 0x3a2a6b, 0xfff1a8], { eyes: 'cute', horns: 1 }, { t: 'ward', name: 'Veil of Dusk', p: 170, n: 9 }],
+  ['gravemaw', ['Gravemaw'], 'void', 'stalker', 4, 'serpent', [0x2a1f4a, 0xff5ccd, 0x9a6bff], { horns: 1, eyes: 'glow' }, { t: 'leap', name: 'Undertow', p: 265, splashStun: 1 }],
 ];
 
 // The third trait, where there is one, and the creatures that answer to no class at all.
 const TRIBE_OF = {
-  rivet: 'pack', zapkit: 'pack', snowpup: 'pack', gloomlet: 'pack',
-  emberwing: 'sky', buzzlet: 'sky', flurrie: 'sky', glimmer: 'sky',
-  magmite: 'titan', cogling: 'titan', dreglet: 'titan', petalisk: 'titan',
-  wickling: 'spirit', hollowisp: 'spirit', shiverling: 'spirit', runelet: 'spirit',
+  rivet: 'pack', zapkit: 'pack', snowpup: 'pack', gloomlet: 'pack', ashpup: 'pack', briarhog: 'pack', scrapjaw: 'pack', duskhound: 'pack',
+  emberwing: 'sky', buzzlet: 'sky', flurrie: 'sky', glimmer: 'sky', cinderfly: 'sky', gladewing: 'sky', ampwing: 'sky', lullabat: 'sky',
+  magmite: 'titan', cogling: 'titan', dreglet: 'titan', petalisk: 'titan', barkhorn: 'titan', slagmaw: 'titan', floehorn: 'titan', oraclam: 'titan',
+  wickling: 'spirit', hollowisp: 'spirit', shiverling: 'spirit', runelet: 'spirit', hearthling: 'spirit', driftcap: 'spirit', shadeling: 'spirit', lodeling: 'spirit',
 };
-const FERALS = ['sproutle', 'burrkin', 'icecub', 'stormeel', 'riftling'];
+const FERALS = ['sproutle', 'burrkin', 'icecub', 'stormeel', 'riftling', 'tinhop', 'frostmite', 'murkit', 'croakwatt', 'glaivern'];
 const traitsFor = (elem, cls, tribe, feral) => [elem, ...(feral ? [] : [cls]), ...(tribe ? [tribe] : [])];
 export const SPECIES = {};
 for (const [id, names, elem, cls, cost, plan, col, look, ab] of RAW) { const tribe = TRIBE_OF[id] || null, feral = FERALS.includes(id); SPECIES[id] = { id, names, elem, cls, cost, plan, col, look, ab, tribe, feral, traits: traitsFor(elem, cls, tribe, feral), seed: hashStr(id) }; }

@@ -92,7 +92,7 @@ export class TitleScene extends Phaser.Scene {
         sc.add(row, 54);
       }
     };
-    grid(ids, 'THE THIRTY');
+    grid(ids, 'THE SIXTY');
     if (anoms.length) grid(anoms, 'ANOMALIES (every expedition breeds new ones)');
     else sc.add(txt(this, null, s.w / 2, 16, 'Anomalies: one-of-a-kind creatures that turn up in the wild. None met yet.', 10, C.dim, 0.5, 0.5, { wrap: s.w - 20 }), 40);
     sc.done();

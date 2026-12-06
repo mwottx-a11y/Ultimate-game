@@ -71,21 +71,23 @@ function camp(run, collect) {
   if (!run.z.shop) rollShop(run);
   // collect = 2: roll for them. Before anything else is bought, new stock is called for (up to eight times a visit, while
   // six gold are left) and every copy of the two species the tamer holds most of is taken.
-  if (collect >= 2) {
+  if (collect === 2) {
     const tgt = () => Object.entries(run.party.reduce((a, m) => { if (m.star < 3) a[m.sp] = (a[m.sp] || 0) + [0, 1, 3][m.star]; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
     for (let k = 0; k < 9; k++) {
       const T = tgt(); run.z.shop.mons.forEach((m, i) => { if (m && T.includes(m.sp) && run.gold >= monPrice(m) && makeRoom(run, m)) shop.mon(run, i); });
       if (k === 8 || run.gold < 6 + 2 || !shop.reroll(run)) break;
     }
   }
-  for (let pass = 0; pass < 3; pass++) {
+  // collect = 3: the patient version. Levels come first; an owned species is taken only with gold to spare, and what is left
+  // over after levels buys new stock at ten gold instead of sixteen.
+  for (let pass = 0; pass < (collect === 3 ? 6 : 3); pass++) {
     const s = run.z.shop;
-    s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (collect && owned(run, m) && run.gold >= monPrice(m)) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });
+    s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (collect && owned(run, m) && run.gold >= monPrice(m) + (collect === 3 ? 4 : 0)) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });
     if (run.charms.twine < 3) shop.charm(run, 'twine');
     if (run.hearts < run.maxHearts - 1 && run.gold >= 12) shop.heal(run);
     if (GEAR.forge && s.items[0] && run.gold >= TUNE.forge.partPrice + 6) shop.item(run, 0);
     while (run.gold >= 14 && run.rank < TUNE.maxRank) shop.xp(run);
-    if (run.gold >= 16) shop.reroll(run); else break;
+    if (run.gold >= (collect === 3 ? 10 : 16)) shop.reroll(run); else break;
   }
 }
 // o: { asc, policy, collect (go after stars: prefer another of a species already owned), hearts (override, to study the curve without runs ending), zones (stop after), onFight(run, e), onResult(run, e, res, ticks), onZone(run) }

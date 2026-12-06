@@ -133,7 +133,7 @@ game deals random loot again; a test keeps that path working.
 
   Rivals and Wardens draw from one land ahead.
 - **Your first partner is random**: drawn by the expedition's seed at the first land's odds from every
-  species of that rarity (22 possible partners), so each expedition starts from a different corner of the
+  species of that rarity (44 possible partners), so each expedition starts from a different corner of the
   roster. The *Good Omen* upgrade draws it one or two lands further on.
 
 ## What makes a build
@@ -148,7 +148,7 @@ game deals random loot again; a test keeps that path working.
     everything beside the target), **Spirit** (mana and health whenever anything falls).
   - A creature with a **single trait is Feral**: +20% health and damage, at the price of fitting fewer teams.
     Three-trait creatures are the opposite trade. Aspects and crests can add a trait, never past three.
-- **30 hand-specified species**, each with its own ability, drawn by a procedural sprite
+- **60 hand-specified species**, each with its own ability, drawn by a procedural sprite
   generator, plus **anomalies**: seeded one-off species that each zone breeds, so the roster never ends.
 - **Quirks** (one or two per creature), **aspects** (an extra element, where there is room), **shinies**.
 - **Items**: 6 components, 21 forged items and 7 crests, two held per creature, and an item on the right

@@ -11,7 +11,7 @@ import { buildMap, findPath, walkable } from '../src/sim/zone.js';
 
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
 
-t('every species is well formed', () => { assert.equal(SPECIES_IDS.length, 30); for (const id of SPECIES_IDS) { const sp = getSpecies(id); assert(sp.names.length === 3 && sp.ab && sp.ab.name && ELEMS.includes(sp.elem), id); } for (const id of STARTERS) assert(getSpecies(id), id); });
+t('every species is well formed', () => { assert.equal(SPECIES_IDS.length, 60); assert.equal(new Set(SPECIES_IDS.map(id => getSpecies(id).names[0])).size, 60); for (const id of SPECIES_IDS) { const sp = getSpecies(id); assert(sp.names.length >= 1 && sp.ab && sp.ab.name && ELEMS.includes(sp.elem), id); } for (const id of STARTERS) assert(getSpecies(id), id); });
 t('the element wheel is balanced', () => { for (const a of ELEMS) { assert.equal(ELEMS.filter(b => beats(a, b)).length, 2); assert.equal(ELEMS.filter(b => beats(b, a)).length, 2); for (const b of ELEMS) assert(!(beats(a, b) && beats(b, a))); } });
 t('anomalies are stable under their id', () => { const a = anomaly(123456), b = getSpecies(a.id); assert.equal(a.id, b.id); assert.deepEqual(a.names, b.names); assert.equal(a.elem, b.elem); assert.equal(a.ab.t, b.ab.t); });
 t('a battle is deterministic', () => {
