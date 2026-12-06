@@ -97,10 +97,11 @@ export class BattleScene extends Phaser.Scene {
     if (Math.abs(adv) / nn > 0.12) txt(this, r, m.cx, m.top + 42, adv > 0 ? '▲ the elements favour you' : '▼ the elements are against you', 11, adv > 0 ? C.green : C.red);
     const n = fielded(run).length, cap = teamCap(run), by = m.UH - m.bot - 26;
     txt(this, r, m.cx, by - 34, n < cap && benched(run).length ? `TEAM ${n}/${cap}: drag another onto the board` : `TEAM ${n}/${cap} · drag to arrange · tap to inspect`, 10, n < cap && benched(run).length ? C.gold : C.dim);
-    btn(this, r, 37, by, 62, 38, e.kind === 'rival' ? 'FLEE' : 'BACK', () => this.scene.start('world', { retreat: e.kind === 'rival' }), { size: 12 });
-    btn(this, r, 105, by, 62, 38, 'AUTO', () => { autoEquip(run); autoPlace(run); this.refresh(); }, { size: 12, sfx: 'pick' });
-    btn(this, r, 178, by, 72, 38, 'PARTY', () => partyScreen(this, run, { onChange: () => this.refresh() }), { size: 12 });
-    btn(this, r, 290, by, 124, 42, 'FIGHT', () => this.start(), { fill: 0x4a2030, border: 0xff5c7a, size: 18, icon: 'sword', sfx: 'wave' }).setDisabled(!n);
+    const ox = m.cx - 180;
+    btn(this, r, ox + 37, by, 62, 38, e.kind === 'rival' ? 'FLEE' : 'BACK', () => this.scene.start('world', { retreat: e.kind === 'rival' }), { size: 12 });
+    btn(this, r, ox + 105, by, 62, 38, 'AUTO', () => { autoEquip(run); autoPlace(run); this.refresh(); }, { size: 12, sfx: 'pick' });
+    btn(this, r, ox + 178, by, 72, 38, 'PARTY', () => partyScreen(this, run, { onChange: () => this.refresh() }), { size: 12 });
+    btn(this, r, ox + 290, by, 124, 42, 'FIGHT', () => this.start(), { fill: 0x4a2030, border: 0xff5c7a, size: 18, icon: 'sword', sfx: 'wave' }).setDisabled(!n);
   }
   fightHud() {
     const m = this.m, r = this.root; this.header();
@@ -110,8 +111,8 @@ export class BattleScene extends Phaser.Scene {
     this.dropG = this.add.graphics(); c.add(this.dropG); this.dropL = txt(this, c, 0, -1, 'DROP', 22, C.text, 0.5, 0.5, { bold: true });
     const z = this.add.zone(0, 0, 190, 54); c.add(z); z.setInteractive({ useHandCursor: true }); z.on('pointerdown', () => this.hitDrop());
     this.dropC = c;
-    const sb = btn(this, r, 36, by, 56, 40, '×' + (save.opts.speed || 1), () => { save.opts.speed = (save.opts.speed || 1) % 3 + 1; persist(); G.cond.speed = save.opts.speed; sb.setLabel('×' + save.opts.speed); }, { size: 15 });
-    this.clock = txt(this, r, m.UW - 34, by, '', 11, C.dim);
+    const sb = btn(this, r, m.cx - 144, by, 56, 40, '×' + (save.opts.speed || 1), () => { save.opts.speed = (save.opts.speed || 1) % 3 + 1; persist(); G.cond.speed = save.opts.speed; sb.setLabel('×' + save.opts.speed); }, { size: 15 });
+    this.clock = txt(this, r, m.cx + 146, by, '', 11, C.dim);
     if (!save.marked) txt(this, r, m.cx, by - 40, 'tap a foe to mark it', 10, C.dim);
   }
   markAt(w) {

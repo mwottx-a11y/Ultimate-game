@@ -284,7 +284,7 @@ export class World {
   // ---------- the battle board ----------
   // v: { units: [{ frame, x, z, team, hp, shield, mana, star, size, flip, flash, lunge, cast, stun, burn, chill, boss, ghost, dead, elem }], bench: [{ frame, x, z, star, size }],
   //      hover: [c, r] | null, cells: 'mine' | null, drag: { frame, x, z, size } | null, beat, drop, cap: [n, max] }
-  boardCam() { return { dist: this.camDist(3.5, 7.4), tilt: 1.02, cz: 1.05 }; }
+  boardCam() { const land = this.cam.aspect > 1; return { dist: this.camDist(3.5, land ? 6.3 : 7.4), tilt: 1.02, cz: land ? 0.95 : 1.05 }; }
   drawBattle(v, dt) {
     const snap = this.mode !== 'battle'; this.mode = 'battle'; this.gu.uFlat.value = 1; this.final.uniforms.uVig.value = 0.7;
     const c = this.boardCam(); this.fog(9, 15);
@@ -315,7 +315,7 @@ export class World {
     let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0;
     if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
     A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
-    const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { col, flash: u.flash ? 0.7 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
+    const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { col, flash: u.flash ? 0.45 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
     if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.7);
     if (u.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1 + u.x; A.add('spark', u.x + Math.cos(a) * 0.42 * size, 0.5 + 0.35 * Math.sin(a * 1.7) + 0.3 * size, u.z + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
     if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, top + 0.05, u.z + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
