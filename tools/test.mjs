@@ -1,10 +1,10 @@
 // node tools/test.mjs : the rules that must not drift. Plain asserts, no framework.
 import assert from 'assert';
 import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, tryCatch, teamCap, fielded, equip, rollLoot, nextZone, foeTeam, TUNE } from '../src/sim/run.js';
-import { Battle, teamTraits } from '../src/sim/battle.js';
+import { Battle, teamTraits, monTraits, monStats } from '../src/sim/battle.js';
 import { rng } from '../src/rng.js';
 import { SPECIES_IDS, getSpecies, anomaly, STARTERS } from '../src/data/species.js';
-import { beats, ELEMS, COLS, ROWS, HALF } from '../src/data/core.js';
+import { beats, ELEMS, CLASSES, TRIBES, TRAITS, ALL_TRAITS, COLS, ROWS, HALF } from '../src/data/core.js';
 import { buildMap, findPath, walkable } from '../src/sim/zone.js';
 
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -30,4 +30,28 @@ t('gear moves between bag and creature', () => { const run = newRun({ seed: 6, s
 t('every zone can be walked from the trailhead to the gate', () => { for (let s = 1; s <= 40; s++) { const m = buildMap(s * 7919); assert(findPath(m, m.start.x, m.start.y, m.gate.x, m.gate.y), 'seed ' + s); for (const p of m.patches) assert(walkable(m.t[p.y * m.w + p.x]) && findPath(m, m.start.x, m.start.y, p.x, p.y), 'patch ' + s); } });
 t('zones keep coming, and everything in them can be reached', () => { const run = newRun({ seed: 21, starter: 'gloomlet' }); for (let z = 0; z < 8; z++) { const m = buildMap(run.z.seed); for (const e of run.z.ents) assert(walkable(m.t[e.y * m.w + e.x]) && (e.x === m.start.x && e.y === m.start.y || findPath(m, m.start.x, m.start.y, e.x, e.y)), `zone ${z} ${e.kind}`); assert(run.z.ents.some(e => e.kind === 'warden') && run.z.ents.filter(e => e.kind === 'pack').length >= 3); nextZone(run); } assert.equal(run.zi, 8); assert(TUNE.zones === 5); });
 t('traits count distinct species', () => { const r = rng(1), mons = ['cindkit', 'cindkit', 'magmite'].map(id => makeMon(r, id, { aspect: null })); assert.equal(teamTraits(mons, []).fire.count, 2); });
+t('every creature has one to three traits, and every trait can be woken', () => {
+  const by = { 1: 0, 2: 0, 3: 0 }, members = {};
+  for (const id of SPECIES_IDS) { const tr = getSpecies(id).traits; assert(tr.length >= 1 && tr.length <= 3 && new Set(tr).size === tr.length && ELEMS.includes(tr[0]), id); by[tr.length]++; for (const k of tr) members[k] = (members[k] || 0) + 1; }
+  assert(by[1] >= 3 && by[2] >= 3 && by[3] >= 3, JSON.stringify(by));
+  for (const k of ALL_TRAITS) assert(TRAITS[k] && members[k] >= TRAITS[k].n[0], k + ' ' + members[k]);
+  for (let s = 1; s <= 200; s++) { const a = anomaly(s * 977); assert(a.traits.length >= 1 && a.traits.length <= 3, a.id); }
+});
+t('aspects and crests never push a creature past three traits, and one trait means feral', () => {
+  const r = rng(4), three = makeMon(r, 'zapkit', { aspect: 'fire', quirks: [] }), two = makeMon(r, 'cindkit', { aspect: 'frost', quirks: [] }), one = makeMon(r, 'burrkin', { aspect: null, quirks: [] }), spliced = makeMon(r, 'burrkin', { aspect: 'fire', quirks: [] });
+  assert.equal(monTraits(three).length, 3); assert(!monTraits(three).includes('fire')); assert.deepEqual(monTraits(two), ['fire', 'striker', 'frost']); assert.deepEqual(monTraits(one), ['nature']);
+  assert(monStats(one).hp > monStats(spliced).hp, 'feral bonus'); assert.equal(monStats(one).dmgPct, 20); assert.equal(monStats(spliced).dmgPct, 0);
+});
+t('team size is the tamer level, never more than eight', () => {
+  const run = newRun({ seed: 9, starter: 'cindkit' }); assert.equal(teamCap(run), 2);
+  for (let l = 2; l <= 8; l++) { run.rank = l; assert.equal(teamCap(run), l); }
+  run.relics.push('bigtent'); assert.equal(teamCap(run), 8); run.rank = 5; assert.equal(teamCap(run), 6);
+});
+t('tribes do what they say', () => {
+  const r = rng(12), mk = (ids, row) => ids.map((id, i) => ({ mon: makeMon(r, id, { aspect: null, shiny: false, quirks: [] }), c: i + 1, r: row }));
+  const b = new Battle([mk(['rivet', 'zapkit', 'snowpup'], HALF), mk(['magmite', 'cogling', 'dreglet'], HALF - 1)], { seed: 5 });
+  assert.equal(b.traits[0].pack.tier, 1); assert.equal(b.traits[1].titan.tier, 1); assert.equal(b.traits[0].striker.tier, 0);
+  let pack = 0, cleave = 0; while (b.winner === null) { b.tick(); for (const e of b.ev) { if (e.t === 'dmg' && e.pack) pack++; if (e.t === 'fx' && e.k === 'cleave') cleave++; } b.ev.length = 0; }
+  assert(pack > 0 && cleave > 0, `pack ${pack} cleave ${cleave}`);
+});
 console.log(`${n} tests passed`);

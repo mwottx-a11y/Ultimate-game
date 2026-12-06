@@ -1,11 +1,11 @@
 // An expedition: everything that happens between the title screen and the summary, as plain data and
 // functions over it. No DOM, no rendering: the UI calls in, tools/sim.mjs plays whole runs headlessly.
 import { rng, mix32, clamp } from '../rng.js';
-import { COLS, HALF, ELEMS, CLASSES } from '../data/core.js';
+import { COLS, HALF, ELEMS, ALL_TRAITS, MAX_TRAITS } from '../data/core.js';
 import { SPECIES, SPECIES_IDS, getSpecies, anomaly } from '../data/species.js';
 import { makeItem, sellValue, itemScore, CHARMS, CATCH_BASE } from '../data/items.js';
 import { rollQuirks, RELICS, RELIC_IDS, QUIRKS } from '../data/relics.js';
-import { Battle, teamTraits } from './battle.js';
+import { Battle, teamTraits, monTraits } from './battle.js';
 import { buildMap, BIOMES, T, walkable, MAP_W } from './zone.js';
 
 export const TUNE = {
@@ -15,9 +15,9 @@ export const TUNE = {
   wildOdds: [[70, 25, 5, 0, 0], [45, 35, 17, 3, 0], [28, 32, 28, 10, 2], [18, 25, 32, 19, 6], [10, 18, 32, 28, 12]],
   shopOdds: [[75, 25, 0, 0, 0], [60, 30, 10, 0, 0], [45, 33, 20, 2, 0], [30, 35, 27, 7, 1], [20, 30, 33, 14, 3], [12, 20, 33, 25, 10]],
   monPrice: [0, 3, 5, 8, 12, 18], itemPrice: [4, 7, 12, 20, 36, 60], reroll: 2, xpPrice: 5, xpBuy: 3, healPrice: 6, rootPrice: 5,
-  rankNeed: [0, 10, 22, 36, 52, 70], maxRank: 6,
+  startRank: 2, rankNeed: [0, 0, 4, 10, 22, 36, 52, 70], maxRank: 8, maxTeam: 8,   // tamer level = creatures fielded, as in any auto-battler
   foeStar2: [0.04, 0.2, 0.4, 0.6, 0.8, 0.9], foeStar3: [0, 0, 0.03, 0.1, 0.22, 0.35],
-  foeMul: [0.75, 1.05, 1.32, 1.52, 1.68],                 // by zone: early zones are gentler than the numbers say
+  foeMul: [0.72, 1.04, 1.3, 1.5, 1.62],                 // by zone: early zones are gentler than the numbers say
   deepMul: 0.14, ascMul: 0.05,
   aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
 };
@@ -29,18 +29,18 @@ export const zoneLevel = z => 1 + 3 * z;
 const zi = (arr, z) => arr[Math.min(arr.length - 1, z)];
 
 export function makeMon(r, sp, o = {}) {
-  return { uid: muid(), sp, star: o.star || 1, lvl: o.lvl || 1, xp: 0, quirks: o.quirks || rollQuirks(r, o.quirkLuck || 0), aspect: o.aspect !== undefined ? o.aspect : (r.chance(o.aspectP ?? TUNE.aspect) ? r.pick(ELEMS.filter(e => e !== getSpecies(sp).elem)) : null), shiny: o.shiny !== undefined ? o.shiny : r.chance(TUNE.shiny), gear: [null, null], slot: null };
+  return { uid: muid(), sp, star: o.star || 1, lvl: o.lvl || 1, xp: 0, quirks: o.quirks || rollQuirks(r, o.quirkLuck || 0), aspect: o.aspect !== undefined ? o.aspect : (r.chance(o.aspectP ?? TUNE.aspect) && getSpecies(sp).traits.length < MAX_TRAITS ? r.pick(ELEMS.filter(e => e !== getSpecies(sp).elem)) : null), shiny: o.shiny !== undefined ? o.shiny : r.chance(TUNE.shiny), gear: [null, null], slot: null };
 }
 
 export function newRun({ seed, starter, meta = {}, asc = 0 }) {
   const M = id => meta[id] || 0, r = rng(seed);
   const run = {
-    v: 1, seed, asc, zi: 0, n: 0, hearts: TUNE.hearts + M('hearts'), maxHearts: TUNE.hearts + M('hearts'), gold: TUNE.startGold + 2 * M('purse'), rank: 1, xp: 0,
+    v: 2, seed, asc, zi: 0, n: 0, hearts: TUNE.hearts + M('hearts'), maxHearts: TUNE.hearts + M('hearts'), gold: TUNE.startGold + 2 * M('purse'), rank: TUNE.startRank, xp: 0,
     party: [], bag: [], charms: { twine: TUNE.startCharms + 2 * M('pouch'), silver: 0, star: 0 }, roots: M('cellar'), relics: [], meta: { voice: M('voice'), luck: M('luck'), bench: M('bench'), bank: M('bank') },
     order: ['meadow', ...r.shuffle(['ember', 'tundra', 'mesa']), 'hollow'], z: null, over: false, won: false,
     stats: { battles: 0, wins: 0, caught: 0, merges: 0, gold: 0, zones: 0, loot: 0, best: 0, newSpecies: 0 },
   };
-  const s = makeMon(r, starter, { lvl: 1 + M('mentor'), aspect: null, shiny: false, quirkLuck: M('pedigree') ? 1 : 0 }); s.slot = [2, HALF]; run.party.push(s); hooks.caught(starter, 1);
+  const s = makeMon(r, starter, { lvl: 1 + M('mentor'), aspect: null, shiny: false, quirkLuck: M('pedigree') ? 1 : 0 }); s.slot = [(COLS - 1) >> 1, HALF]; run.party.push(s); hooks.caught(starter, 1);
   if (M('heirloom')) run.relics.push(r.pick(RELIC_IDS.filter(id => id !== 'heartstone')));
   genZone(run);
   return run;
@@ -80,7 +80,7 @@ export function genZone(run) {
   for (let k = sides.length - 1; k < nChest; k++) { const p = spotIn(map.main[r.int(1, 3)], false); ent('chest', p.x, p.y, {}); }
   // rivals on the road between clearings (the first stretch is free)
   const names = r.shuffle(RIVAL_NAMES);
-  map.corridors.forEach((c, i) => { if (i === 0 || !c.cells.length) return; const p = c.cells[Math.floor(c.cells.length / 2)]; ent('rival', p.x, p.y, { name: names[i], look: r.int(0, 5), theme: r.chance(0.6) ? r.pick(B.elems) : r.pick([...ELEMS, ...CLASSES]), tier: i, line: r.pick(RIVAL_LINES) }); });
+  map.corridors.forEach((c, i) => { if (i === 0 || !c.cells.length) return; const p = c.cells[Math.floor(c.cells.length / 2)]; ent('rival', p.x, p.y, { name: names[i], look: r.int(0, 5), theme: r.chance(0.6) ? r.pick(B.elems) : r.pick(ALL_TRAITS), tier: i, line: r.pick(RIVAL_LINES) }); });
   // wild packs in the tall grass, nearest the trailhead first: they grow as you go
   const patches = map.patches.slice().sort((a, b) => b.y - a.y), nP = patches.length, [lo, hi] = zi(TUNE.packN, zi_);
   patches.forEach((p, i) => {
@@ -103,14 +103,15 @@ const WARDENS = {
 export const wardenOf = run => WARDENS[run.z.biome];
 
 // ---------- teams ----------
-export const teamCap = run => Math.min(8, run.rank + 2) + (run.relics.includes('bigtent') ? 1 : 0);
+// Tamer level N fields N creatures, eight at most. That is the whole rule.
+export const teamCap = run => Math.min(TUNE.maxTeam, run.rank + (run.relics.includes('bigtent') ? 1 : 0));
 export const benchCap = run => TUNE.benchCap + run.meta.bench;
 export const fielded = run => run.party.filter(m => m.slot);
 export const benched = run => run.party.filter(m => !m.slot);
 export const traitsOf = run => teamTraits(fielded(run), run.relics);
 export const monPower = m => { const sp = getSpecies(m.sp); return [0, 1, 1.25, 1.6, 2.1, 2.8][sp.cost] * [0, 1, 1.9, 3.5][m.star] * (1 + 0.07 * (m.lvl - 1)) * (1 + 0.06 * (m.gear || []).filter(Boolean).reduce((a, i) => a + itemScore(i), 0)); };
 
-const COL_ORDER = [2, 1, 3, 0, 4];
+const COL_ORDER = [3, 2, 4, 1, 5, 0, 6];
 // rows[0] is the front. Put tanks in front, shooters behind, everyone toward the middle.
 function formation(mons, rows) {
   const want = m => { const c = getSpecies(m.sp).cls; return c === 'bulwark' || c === 'striker' ? 0 : c === 'stalker' || c === 'mender' ? 1 : 2; };
@@ -123,9 +124,14 @@ function formation(mons, rows) {
 }
 // field the strongest creatures that fit, in sensible rows (the AUTO button, and the bot)
 export function autoPlace(run) {
-  const cap = teamCap(run), pick = [], seen = new Set();
-  for (const m of run.party.slice().sort((a, b) => monPower(b) - monPower(a))) { if (pick.length >= cap) break; if (seen.has(m.sp)) continue; seen.add(m.sp); pick.push(m); }
-  for (const m of run.party.slice().sort((a, b) => monPower(b) - monPower(a))) { if (pick.length >= cap) break; if (!pick.includes(m)) pick.push(m); }
+  // greedy: the strongest first, then whoever adds the most once shared traits are counted (a twin of someone
+  // already fielded adds no trait, so it is worth less)
+  const cap = teamCap(run), pick = [], count = {}, pool = run.party.slice().sort((a, b) => monPower(b) - monPower(a));
+  while (pick.length < cap && pool.length) {
+    let best = 0, bv = -1;
+    pool.forEach((m, i) => { const twin = pick.some(p => p.sp === m.sp), v = monPower(m) * (twin ? 0.85 : 1 + 0.16 * monTraits(m).filter(t => count[t]).length); if (v > bv) { bv = v; best = i; } });
+    const m = pool.splice(best, 1)[0]; if (!pick.some(p => p.sp === m.sp)) for (const t of monTraits(m)) count[t] = (count[t] || 0) + 1; pick.push(m);
+  }
   for (const m of run.party) m.slot = null;
   for (const p of formation(pick, [HALF, HALF + 1, HALF + 2])) p.mon.slot = [p.c, p.r];
 }
@@ -135,7 +141,7 @@ export function foeTeam(run, e) {
   if (!e.mons) {
     const odds = zi(TUNE.wildOdds, z + 1), mons = [];
     if (e.kind === 'rival') {
-      const n = Math.max(2, zi(TUNE.rivalN, z) - (e.tier <= 1 ? 1 : 0)), themed = SPECIES_IDS.filter(id => SPECIES[id].elem === e.theme || SPECIES[id].cls === e.theme);
+      const n = Math.max(2, zi(TUNE.rivalN, z) - (e.tier <= 1 ? 1 : 0)), themed = SPECIES_IDS.filter(id => SPECIES[id].traits.includes(e.theme));
       for (let k = 0; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const pool = themed.filter(id => SPECIES[id].cost <= cost && !mons.some(m => m.sp === id)); const sp = pool.length && r.chance(0.75) ? r.weighted(pool, id => SPECIES[id].cost) : speciesPool(run, r, odds, B); mons.push(makeMon(r, sp, { lvl: base + e.tier - 1, star: foeStar(run, r), aspectP: 0.05, shiny: false })); }
     } else {
       const W = wardenOf(run), n = zi(TUNE.wardenN, z), el = getSpecies(W.boss).elem, pool = SPECIES_IDS.filter(id => B.elems.includes(SPECIES[id].elem) && id !== W.boss);
@@ -237,7 +243,7 @@ export function autoEquip(run) {
 
 // ---------- camp ----------
 export function rollShop(run) {
-  const r = R(run), odds = TUNE.shopOdds[Math.min(TUNE.shopOdds.length - 1, run.rank - 1 + (run.zi >= 2 ? 1 : 0))], B = biomeOf(run), base = zoneLevel(run.zi);
+  const r = R(run), odds = TUNE.shopOdds[clamp(run.rank - 3 + (run.zi >= 2 ? 1 : 0), 0, TUNE.shopOdds.length - 1)], B = biomeOf(run), base = zoneLevel(run.zi);
   const mons = []; for (let k = 0; k < 4; k++) mons.push(makeMon(r, speciesPool(run, r, odds, null), { lvl: base, aspectP: 0.05 }));
   const items = []; for (let k = 0; k < 3; k++) items.push(makeItem(r, { ilvl: base + 1, depth: run.zi, luck: lootLuck(run) + 0.6, min: k === 0 ? 1 : 0 }));
   run.z.shop = { mons, items, healed: run.z.shop ? run.z.shop.healed : false };
@@ -266,7 +272,7 @@ export function openChest(run, e) {
 }
 export const BOONS = {
   relic: { name: 'Old Relic', d: 'Take the relic resting on the altar.', icon: 'r_note' },
-  splice: { name: 'Splice', d: 'One creature takes on a second element, for good.', pick: m => !m.aspect, icon: 'b_splice' },
+  splice: { name: 'Splice', d: 'One creature with room for another trait takes on a second element, for good.', pick: m => !m.aspect && monTraits(m).length < MAX_TRAITS, icon: 'b_splice' },
   evolve: { name: 'Spring of Growth', d: 'A one-star creature evolves on the spot.', pick: m => m.star === 1, icon: 'b_evolve' },
   pact: { name: 'Blood Pact', d: 'Lose a heart. Gain a legendary.', can: run => run.hearts > 1, icon: 'b_pact' },
   vigor: { name: 'Wellspring', d: '+1 max heart, and all hearts restored.', icon: 'r_heart' },

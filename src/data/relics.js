@@ -1,6 +1,6 @@
 // Quirks (one or two per creature, rolled when you meet it), relics (run-wide, from wardens and shrines),
 // and what Renown buys between expeditions.
-import { ELEMS, CLASSES, ELEM, CLASS } from './core.js';
+import { ELEMS, CLASSES, TRIBES, ELEM, CLASS, TRIBE } from './core.js';
 
 // st: stat mods the sim adds up. flag: behaviour the sim checks by name. w: weight when rolling.
 export const QUIRKS = {
@@ -30,7 +30,7 @@ export function rollQuirks(r, extra = 0) {
 }
 
 export const RELICS = {
-  bigtent: { name: 'Big Top', d: '+1 team size.', icon: 'r_tent' },
+  bigtent: { name: 'Big Top', d: 'Field one more creature than your level allows (never more than 8).', icon: 'r_tent' },
   heartstone: { name: 'Heartstone', d: '+2 max hearts, and heals 2 now.', icon: 'r_heart' },
   piggy: { name: 'Hollow Gourd', d: 'Interest can reach 5 gold instead of 3.', icon: 'r_gourd' },
   whistle: { name: 'Bone Whistle', d: '+20% befriending chance.', icon: 'r_whistle' },
@@ -60,6 +60,7 @@ export const RELICS = {
   compass: { name: 'Wild Compass', d: 'Every zone has one more anomaly and one more chest.', icon: 'r_compass' },
 };
 for (const e of ELEMS) RELICS['ban_' + e] = { name: ELEM[e].name + ' Banner', d: `Your team counts as having 1 more ${ELEM[e].name} creature.`, icon: 'r_banner', tint: ELEM[e].c, emblem: e };
+for (const t of TRIBES) RELICS['ban_' + t] = { name: TRIBE[t].name + ' Banner', d: `Your team counts as having 1 more ${TRIBE[t].name} creature.`, icon: 'r_banner', tint: TRIBE[t].c, emblem: t };
 for (const c of CLASSES) RELICS['ban_' + c] = { name: CLASS[c].name + ' Banner', d: `Your team counts as having 1 more ${CLASS[c].name}.`, icon: 'r_banner', tint: CLASS[c].c, emblem: c };
 export const RELIC_IDS = Object.keys(RELICS);
 

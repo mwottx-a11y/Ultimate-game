@@ -1,6 +1,6 @@
 // Two saves: the profile (Renown, upgrades, codex, options) and the expedition in progress.
 import { META } from './data/relics.js';
-const KEY = 'wildchorus_v1', RUN_KEY = 'wildchorus_run_v1';
+const KEY = 'wildchorus_v1', RUN_KEY = 'wildchorus_run_v2';
 const fresh = () => ({
   renown: 0, meta: {}, codex: {}, asc: 0, maxAsc: 0, starters: ['cindkit', 'sproutle', 'zapkit'], look: 0,
   stats: { runs: 0, wins: 0, bestZone: 0, caught: 0, battles: 0, renown: 0 },

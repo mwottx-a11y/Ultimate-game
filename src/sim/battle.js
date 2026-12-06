@@ -2,7 +2,7 @@
 // in the browser and in node (tools/sim.mjs). Time is counted in ticks, 8 to a beat; the driver decides how
 // long a beat is (the band's tempo), so a fast band is a fast fight for both sides.
 import { rng, clamp } from '../rng.js';
-import { ARCH, COST_MUL, STAR_MUL, STAR_AB, lvlMul, TRAITS, tierOf, COLS, ROWS, HALF, cellX, cellZ, hexDist, neighbors, beats, STRONG, WEAK, ELEMS, CLASSES } from '../data/core.js';
+import { ARCH, COST_MUL, STAR_MUL, STAR_AB, lvlMul, TRAITS, tierOf, COLS, ROWS, HALF, cellX, cellZ, hexDist, neighbors, beats, STRONG, WEAK, ELEMS, ALL_TRAITS, MAX_TRAITS, FERAL } from '../data/core.js';
 import { getSpecies } from '../data/species.js';
 import { itemStats, POWERS } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
@@ -17,6 +17,7 @@ export function monMods(mon) {
   const m = {}, add = o => { for (const k in o) m[k] = (m[k] || 0) + o[k]; };
   for (const it of mon.gear || []) if (it) { add(itemStats(it)); if (it.pow === 'longarm') add({ range: 2 }); }
   for (const q of mon.quirks || []) if (QUIRKS[q] && QUIRKS[q].st) add(QUIRKS[q].st);
+  if (monTraits(mon).length === 1) add({ hpPct: FERAL, dmgPct: FERAL });          // feral: one trait, and stronger for it
   return m;
 }
 export function monStats(mon, extra) {
@@ -33,9 +34,9 @@ export function monStats(mon, extra) {
 export const abScale = mon => { const sp = getSpecies(mon.sp); return STAR_AB[mon.star] * lvlMul(mon.lvl) * COST_MUL[sp.cost]; };
 // which traits a creature counts for
 export function monTraits(mon) {
-  const sp = getSpecies(mon.sp), t = [sp.elem, sp.cls];
-  if (mon.aspect && !t.includes(mon.aspect)) t.push(mon.aspect);
-  for (const it of mon.gear || []) if (it && it.pow && POWERS[it.pow].emblem && !t.includes(POWERS[it.pow].emblem)) t.push(POWERS[it.pow].emblem);
+  const t = getSpecies(mon.sp).traits.slice();                                    // one to three of its own; aspects and crests fill what room is left
+  if (mon.aspect && t.length < MAX_TRAITS && !t.includes(mon.aspect)) t.push(mon.aspect);
+  for (const it of mon.gear || []) if (it && it.pow && POWERS[it.pow].emblem && t.length < MAX_TRAITS && !t.includes(POWERS[it.pow].emblem)) t.push(POWERS[it.pow].emblem);
   return t;
 }
 // { trait: { count, tier } } for a set of fielded creatures. Distinct species only, as in any auto-battler.
@@ -43,7 +44,7 @@ export function teamTraits(mons, relics = []) {
   const sets = {};
   for (const m of mons) for (const t of monTraits(m)) (sets[t] || (sets[t] = new Set())).add(m.sp);
   const out = {};
-  for (const t of [...ELEMS, ...CLASSES]) { let n = sets[t] ? sets[t].size : 0; for (const r of relics) if (RELICS[r] && RELICS[r].emblem === t) n++; if (n > 0) out[t] = { count: n, tier: tierOf(t, n) }; }
+  for (const t of ALL_TRAITS) { let n = sets[t] ? sets[t].size : 0; for (const r of relics) if (RELICS[r] && RELICS[r].emblem === t) n++; if (n > 0) out[t] = { count: n, tier: tierOf(t, n) }; }
   return out;
 }
 
@@ -89,6 +90,7 @@ export class Battle {
       cd: this.rand.int(2, 8), tgt: null, lock: 0, dead: false, shield: 0, shieldT: 0, stunT: 0, chillT: 0, chillP: 0, burnT: 0, burnP: 0, burnSrc: null, vulnT: 0, vulnP: 0, hasteT: 0, hasteP: 0,
       armT: 0, armV: 0, tauntT: 0, tauntBy: null, lsT: 0, lsV: 0, nAtk: 0, tempo: 0, revived: false, dealt: 0, taken: 0, healed: 0, kills: 0, flash: 0, face: team === 0 ? -1 : 1, lunge: 0, castT: 0,
       scale: (o.boss ? 1.55 : 1) * (o.summoned ? 0.7 : 1) * (mon.quirks || []).reduce((a, q) => a * ((QUIRKS[q] && QUIRKS[q].scale) || 1), 1),
+      packTr: T('pack'), diveTr: T('sky'), cleaveTr: T('titan'), spiritTr: T('spirit'), packT: 0, packBy: 0,
       burnTr: T('fire'), chillTr: T('frost'), freezeTr: tr.includes('frost') && this.tier(team, 'frost') >= 1, arcTr: T('volt'), pen: (T('void') || 0) / 100,
     };
     if (pows.includes('overture')) u.mana = st.mana;
@@ -137,6 +139,7 @@ export class Battle {
       let m = 1 + src.st.dmgPct / 100;
       if (src.flags.vengeful && this.deaths[src.team] > 0) m += 0.3;
       if (src.lonerOn) m += 0.25;
+      if (src.packTr && !o.dot) { if (tgt.packT > this.t && tgt.packBy !== src.id) { m += src.packTr / 100; o.pack = true; } tgt.packT = this.t + S(2); tgt.packBy = src.id; }
       if (src.pows.includes('giantslayer') && tgt.maxHp > src.maxHp) m += 0.35;
       if (this.t > OVERTIME) m += 0.04 * (this.t - OVERTIME) / TPS;
       v *= m;
@@ -158,7 +161,7 @@ export class Battle {
       if (src.burnTr && !o.dot) { tgt.burnT = this.dur(src, 3); tgt.burnP = Math.max(tgt.burnP, src.burnTr); tgt.burnSrc = src; }
       if (o.atk && tgt.pows.includes('thorns') && kind === 'phys') this.dmg(null, src, v * 0.3, 'true', { dot: true });
     }
-    this.ev.push({ t: 'dmg', u: tgt.id, v, kind, crit: !!o.crit, strong, dot: !!o.dot });
+    this.ev.push({ t: 'dmg', u: tgt.id, v, kind, crit: !!o.crit, strong, dot: !!o.dot, pack: !!o.pack });
     if (tgt.hp <= 0) this.kill(tgt, src);
     return v;
   }
@@ -191,6 +194,7 @@ export class Battle {
       if (src.pows.includes('reaper')) { src.mana = Math.min(src.st.mana, src.mana + 30); this.heal(src, src, src.maxHp * 0.15, false); }
       if (src.execRefund === this.t) src.mana = src.st.mana * 0.5;
     }
+    if (!u.summoned) for (const s of this.units) if (!s.dead && s.spiritTr && s !== u) { s.mana = Math.min(s.st.mana, s.mana + s.spiritTr[0]); this.heal(null, s, s.maxHp * s.spiritTr[1] / 100, false); this.ev.push({ t: 'arc', a: u.id, b: s.id, el: 'spirit' }); }
     if (u.flags.volatile) { this.ev.push({ t: 'fx', k: 'boom', x: u.x, z: u.z, r: 1.4, el: u.elem }); for (const e of this.near(u, 1, false)) this.dmg(null, e, u.maxHp * 0.18, 'true', { dot: true }); }
     this.check();
   }
@@ -250,11 +254,13 @@ export class Battle {
   attack(u, tg) {
     u.cd = Math.max(2, Math.round(TPS / this.asOf(u))); u.nAtk++; u.lunge = 3;
     if (u.pows.includes('berserk')) u.tempo = Math.min(60, u.tempo + 4);
-    const crit = this.rand() * 100 < u.st.crit, v = u.ad * (crit ? u.st.critDmg / 100 : 1), ranged = u.st.range > 1, d = this.dist(u, tg), delay = ranged ? Math.max(1, d) : 0;
+    const crit = this.rand() * 100 < u.st.crit, dive = u.diveTr && u.nAtk % 4 === 0 ? u.diveTr : null, v = u.ad * (crit ? u.st.critDmg / 100 : 1) * (dive ? 1 + dive[0] / 100 : 1), ranged = u.st.range > 1, d = this.dist(u, tg), delay = ranged ? Math.max(1, d) : 0;
     this.ev.push({ t: 'atk', u: u.id, tg: tg.id, ranged, delay, crit });
     const hit = () => {
       if (tg.dead) return;
       this.dmg(u, tg, v, 'phys', { atk: true, crit });
+      if (dive) { this.ev.push({ t: 'fx', k: 'dive', x: tg.x, z: tg.z, r: 1, el: u.elem }); if (!tg.dead) this.stun(u, tg, dive[1]); }
+      if (u.cleaveTr) { const side = this.adjacent(tg, true); if (side.length) this.ev.push({ t: 'fx', k: 'cleave', x: tg.x, z: tg.z, r: 1.3, el: u.elem }); for (const e of side) this.dmg(u, e, v * u.cleaveTr / 100, 'phys', {}); }
       if (u.chillTr) this.chill(u, tg, u.chillTr, 2);
       if (u.pows.includes('splash')) for (const e of this.adjacent(tg, true)) this.dmg(u, e, v * 0.35, 'phys', {});
       if (u.arcTr && u.nAtk % 3 === 0) { const others = this.foes(u).filter(e => e !== tg).sort((a, b) => this.dist(tg, a) - this.dist(tg, b)).slice(0, u.arcTr[0]); let from = tg; for (const e of others) { this.ev.push({ t: 'arc', a: from.id, b: e.id, el: 'volt' }); this.dmg(u, e, u.ad * u.arcTr[1] / 100, 'magic', {}); from = e; } }

@@ -1,4 +1,4 @@
-// Elements, classes (the two trait axes), the type wheel and the trait tiers.
+// Elements, classes and tribes (the three trait families), the type wheel and the trait tiers.
 
 export const ELEMS = ['fire', 'nature', 'volt', 'steel', 'frost', 'arcane', 'void'];
 export const ELEM = {
@@ -27,6 +27,20 @@ export const CLASS = {
   ranger: { name: 'Ranger', c: 0x9be36b, css: '#9be36b', icon: 'c_ranger' },
   mender: { name: 'Mender', c: 0xffd98a, css: '#ffd98a', icon: 'c_mender' },
 };
+
+// Tribes cut across elements and classes. A creature has one, two or three traits: always its element,
+// usually a class, sometimes a tribe. A creature left with a single trait is Feral and fights harder alone.
+export const TRIBES = ['pack', 'sky', 'titan', 'spirit'];
+export const TRIBE = {
+  pack: { name: 'Pack', c: 0xf0a860, css: '#f0a860', icon: 't_pack' },
+  sky: { name: 'Sky', c: 0x9fd8ff, css: '#9fd8ff', icon: 't_sky' },
+  titan: { name: 'Titan', c: 0xd98c6a, css: '#d98c6a', icon: 't_titan' },
+  spirit: { name: 'Spirit', c: 0x9ff0d8, css: '#9ff0d8', icon: 't_spirit' },
+};
+export const ALL_TRAITS = [...ELEMS, ...CLASSES, ...TRIBES];
+export const TRAIT = { ...ELEM, ...CLASS, ...TRIBE };
+export const MAX_TRAITS = 3, FERAL = 20;               // Feral: +20% health and damage for a one-trait creature
+export const traitKind = t => (ELEM[t] ? 'Element' : CLASS[t] ? 'Class' : 'Tribe');
 
 // Base stats of a one-cost, one-star, level-1 creature of each class.
 export const ARCH = {
@@ -60,12 +74,16 @@ export const TRAITS = {
   seer: { n: [2, 4, 6], v: [30, 70, 130], d: v => `Seers gain ${v} Power.` },
   ranger: { n: [2, 4], v: [25, 60], d: (v, i) => `Rangers gain ${v}% attack speed.${i >= 1 ? ' +1 range.' : ''}` },
   mender: { n: [2, 3, 4], v: [[25, 3], [50, 5], [80, 8]], d: v => `Heals and shields are ${v[0]}% stronger. When a Mender casts, allies heal ${v[1]}% max health.` },
+  pack: { n: [2, 3, 4], v: [20, 35, 55], d: v => `Pack creatures hunt together: +${v}% damage to a foe another Pack creature struck in the last 2s.` },
+  sky: { n: [2, 3, 4], v: [[60, 0.5], [110, 0.75], [170, 1]], d: v => `Every 4th attack by a Sky creature is a dive: +${v[0]}% damage and a ${v[1]}s stun.` },
+  titan: { n: [2, 3, 4], v: [30, 50, 80], d: v => `Titans' attacks cleave: ${v}% of the damage also hits every foe beside the target.` },
+  spirit: { n: [2, 3, 4], v: [[15, 5], [25, 8], [40, 12]], d: v => `Whenever a creature falls, each Spirit gains ${v[0]} mana and heals ${v[1]}% of its max health.` },
 };
 // tier index (-1 = inactive) for a count
 export const tierOf = (trait, count) => { const n = TRAITS[trait].n; let t = -1; for (let i = 0; i < n.length; i++) if (count >= n[i]) t = i; return t; };
 
-// Board geometry: pointy hexes in offset rows. Rows 0..2 are the foe's, 3..5 yours.
-export const COLS = 5, ROWS = 8, HALF = 4;          // a tall board: it is a phone game
+// Board geometry: pointy hexes in offset rows, seven wide for a phone held sideways. Rows 0..3 are the foe's, 4..7 yours.
+export const COLS = 7, ROWS = 8, HALF = 4;
 export const HEX_W = 1.12, HEX_H = 0.97;
 export const cellX = (c, r) => (c + 0.5 * (r & 1) - (COLS - 0.5) / 2) * HEX_W;
 export const cellZ = r => (r - (ROWS - 1) / 2) * HEX_H;

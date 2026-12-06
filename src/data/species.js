@@ -1,7 +1,8 @@
 // The bestiary. Thirty hand-made lines of three forms each, plus anomalies: species generated from a seed,
-// different in every expedition. A species is { id, names[3], elem, cls, cost, plan, col[3], look, ab }.
-import { rng, hashStr } from '../rng.js';
-import { ELEMS, CLASSES, ELEM } from './core.js';
+// different in every expedition. A species is { id, names[3], elem, cls, cost, plan, col[3], look, ab, tribe, feral, traits }.
+// `cls` is always the stat block; it is only a trait when the creature is not feral.
+import { rng, hashStr, mix32 } from '../rng.js';
+import { ELEMS, CLASSES, ELEM, TRIBES } from './core.js';
 
 // id, three names, element, class, cost, body plan, [body, secondary, accent], look overrides, ability
 const RAW = [
@@ -44,8 +45,17 @@ const RAW = [
   ['riftling', ['Riftling', 'Rendwraith', 'Oblivion'], 'void', 'striker', 5, 'biped', [0x2a1f4a, 0x9a6bff, 0xff5c7a], { horns: 2, wings: 1, tail: 'thin', eyes: 'glow' }, { t: 'strike', name: 'Annihilate', p: 250, r: 1 }],
 ];
 
+// The third trait, where there is one, and the creatures that answer to no class at all.
+const TRIBE_OF = {
+  rivet: 'pack', zapkit: 'pack', snowpup: 'pack', gloomlet: 'pack',
+  emberwing: 'sky', buzzlet: 'sky', flurrie: 'sky', glimmer: 'sky',
+  magmite: 'titan', cogling: 'titan', dreglet: 'titan', petalisk: 'titan',
+  wickling: 'spirit', hollowisp: 'spirit', shiverling: 'spirit', runelet: 'spirit',
+};
+const FERALS = ['sproutle', 'burrkin', 'icecub', 'stormeel', 'riftling'];
+const traitsFor = (elem, cls, tribe, feral) => [elem, ...(feral ? [] : [cls]), ...(tribe ? [tribe] : [])];
 export const SPECIES = {};
-for (const [id, names, elem, cls, cost, plan, col, look, ab] of RAW) SPECIES[id] = { id, names, elem, cls, cost, plan, col, look, ab, seed: hashStr(id) };
+for (const [id, names, elem, cls, cost, plan, col, look, ab] of RAW) { const tribe = TRIBE_OF[id] || null, feral = FERALS.includes(id); SPECIES[id] = { id, names, elem, cls, cost, plan, col, look, ab, tribe, feral, traits: traitsFor(elem, cls, tribe, feral), seed: hashStr(id) }; }
 export const SPECIES_IDS = Object.keys(SPECIES);
 export const byCost = c => SPECIES_IDS.filter(id => SPECIES[id].cost === c);
 // what a tamer may begin with
@@ -87,7 +97,8 @@ export function anomaly(seed, o = {}) {
   const col = [hsl(hue, sat, r.range(0.42, 0.62)), hsl(hue + r.pick([150, 180, 30, -40, 200]), r.range(0.4, 0.8), r.range(0.6, 0.82)), hsl(hue + r.pick([90, 180, 240, 40]), 0.85, 0.68)];
   const ab = r.pick(AB_POOL[cls])(); ab.name = AB_NAME_EL[elem] + ' ' + ab.name;
   const look = { ears: r.pick(['point', 'round', 'long', 'none']), tail: r.pick(['bush', 'thin', 'none', 'flame', 'bolt']), pattern: r.pick(['belly', 'spots', 'stripes', 'none', 'plates']), eyes: r.pick(['cute', 'dot', 'glow', 'one', 'many', 'cute']), horns: r.int(0, 2), wings: r.chance(0.3) ? r.int(1, 2) : 0, crest: r.chance(0.35) ? 1 : 0, spikes: r.chance(0.25) ? 1 : 0, gem: r.chance(0.3) ? 1 : 0, fly: r.chance(0.2) ? 1 : 0 };
-  const sp = { id, names, elem, cls, cost, plan: r.pick(PLANS), col, look, ab, seed: seed >>> 0, anomaly: true };
+  const r2 = rng(mix32(seed, 0x51ab)), feral = !o.cls && r2.chance(0.16), tribe = !feral && r2.chance(0.42) ? r2.pick(TRIBES) : null;   // its own stream: the look above stays as it was
+  const sp = { id, names, elem, cls, cost, plan: r.pick(PLANS), col, look, ab, tribe, feral, traits: traitsFor(elem, cls, tribe, feral), seed: seed >>> 0, anomaly: true };
   anomalyCache.set(id, sp); return sp;
 }
 export const isAnomalyId = id => typeof id === 'string' && id[0] === 'x' && id.length === 9;

@@ -1,6 +1,6 @@
 // Gear a creature holds (two slots each), on the ARPG ladder: white, green, blue, purple, gold, red.
 // An item is plain data: { uid, base, rar, ilvl, imp, aff: [{k, v}], pow, name }.
-import { ELEMS, CLASSES, ELEM, CLASS } from './core.js';
+import { ELEMS, CLASSES, TRIBES, ELEM, CLASS, TRIBE } from './core.js';
 
 export const RARITIES = [
   { id: 'common', name: 'Common', css: '#e8ecf2', c: 0xe8ecf2, aff: [0, 0], w: 520, luck: 0, sell: 1 },
@@ -54,8 +54,9 @@ export const POWERS = {
   twin: { name: 'Mirror Shard', d: 'Enters battle with a half-strength reflection of itself.' },
   laststand: { name: 'Last Stand', d: 'Below 35% health, takes 45% less damage.' },
 };
-for (const e of ELEMS) POWERS['em_' + e] = { name: ELEM[e].name + ' Crest', d: `The holder also counts as ${ELEM[e].name}.`, emblem: e };
-for (const c of CLASSES) POWERS['em_' + c] = { name: CLASS[c].name + ' Crest', d: `The holder also counts as a ${CLASS[c].name}.`, emblem: c };
+for (const e of ELEMS) POWERS['em_' + e] = { name: ELEM[e].name + ' Crest', d: `The holder also counts as ${ELEM[e].name} (a creature holds 3 traits at most).`, emblem: e };
+for (const t of TRIBES) POWERS['em_' + t] = { name: TRIBE[t].name + ' Crest', d: `The holder also joins the ${TRIBE[t].name} tribe (a creature holds 3 traits at most).`, emblem: t };
+for (const c of CLASSES) POWERS['em_' + c] = { name: CLASS[c].name + ' Crest', d: `The holder also counts as a ${CLASS[c].name} (a creature holds 3 traits at most).`, emblem: c };
 export const POWER_IDS = Object.keys(POWERS);
 
 const scale = ilvl => 1 + 0.06 * (ilvl - 1);
