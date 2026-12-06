@@ -65,7 +65,7 @@ export class TitleScene extends Phaser.Scene {
     traitRow(this, c, R.x + 8, y0 + 16, sp.traits, { w: 70 });
     txt(this, c, R.x + 8, y0 + 36, sp.ab.name, 13, ELEM[sp.elem].css, 0, 0.5, { bold: true });
     txt(this, c, R.x + 8, y0 + 48, abilityText(sp.ab, COST_AB[sp.cost]), 11, C.text, 0, 0, { wrap: R.w - 16 });
-    txt(this, c, R.x + 8, y0 + 104, `${sp.traits.length === 1 ? 'Feral: one trait, and stronger alone. ' : sp.traits.length === 3 ? 'Three traits: it fits almost any team. ' : ''}Evolves into ${sp.names[1]}, then ${sp.names[2]}: find two more ${sp.names[0]}s.`, 10, C.dim, 0, 0, { wrap: R.w - 16 });
+    txt(this, c, R.x + 8, y0 + 104, `${sp.traits.length === 1 ? 'Feral: one trait, and stronger alone. ' : sp.traits.length === 3 ? 'Three traits: it fits almost any team. ' : ''}Three ${sp.names[0]}s merge into one with two stars, and three of those into one with three: bigger and far stronger each time. Only one-star creatures are ever found.`, 10, C.dim, 0, 0, { wrap: R.w - 16 });
     const show = () => {
       if (info) info.destroy(true); info = this.add.container(0, 0); c.add(info); if (save.maxAsc <= 0) return;
       txt(this, info, R.cx, y0 + 172, `ASCENSION ${asc}`, 13, asc ? C.pink : C.dim, 0.5, 0.5, { bold: true }); txt(this, info, R.cx, y0 + 188, asc ? `Foes +${Math.round(asc * TUNE.ascMul * 100)}% · Ribbons +${asc * 25}%` : 'The standard expedition', 9, C.dim);
@@ -100,7 +100,8 @@ export class TitleScene extends Phaser.Scene {
   entry(id, e) {
     const sp = getSpecies(id); if (!sp) return;
     const s = sheet(this, sp.names[0], { w: 400, h: 290, color: RARITY_CSS[sp.cost], border: ELEM[sp.elem].c });
-    [1, 2, 3].forEach((st, i) => { const x = s.x + s.w * (i + 0.5) / 3, seen = e.s >= st || e.c >= st; const im = img(this, null, x, s.y + 60, G.atlas.monSp(id, st), 3); if (!seen) im.setTintFill(0x1a1830); else if (e.c < st) im.setAlpha(0.6); s.c.add(im); txt(this, s.c, x, s.y + 116, seen ? sp.names[st - 1] : '???', 12, seen ? C.text : C.dim); txt(this, s.c, x, s.y + 130, '★'.repeat(st), 10, e.c >= st ? C.gold : C.dim); });
+    // one creature at its three sizes: stars it has reached in your care are lit, the others are still shadows
+    [1, 2, 3].forEach((st, i) => { const x = s.x + s.w * (i + 0.5) / 3, im = img(this, null, x, s.y + 104, G.atlas.monSp(id, st), 2.6).setOrigin(0.5, 1); if (e.c < st) { im.setTintFill(0x1a1830); if (e.s >= st) im.setAlpha(0.75); } s.c.add(im); txt(this, s.c, x, s.y + 116, '★'.repeat(st), 12, e.c >= st ? C.gold : C.dim); txt(this, s.c, x, s.y + 131, e.c >= st ? 'raised' : e.s >= st ? 'seen in a foe\'s team' : st === 1 ? 'never tamed' : `three ${'★'.repeat(st - 1)} make one`, 9, C.dim); });
     traitRow(this, s.c, s.x + (s.w - sp.traits.length * 93 - (sp.traits.length === 1 ? 84 : 0)) / 2, s.y + 154, sp.traits, { w: 90 });
     txt(this, s.c, s.x + 6, s.y + 172, `${sp.ab.name}: ${abilityText(sp.ab, 1)}`, 11, C.text, 0, 0, { wrap: s.w - 12 });
     txt(this, s.c, s.cx, s.y + s.h - 16, e.c ? `Tamed up to ${'★'.repeat(e.c)}` : 'Seen, never tamed', 11, e.c ? C.green : C.dim);
@@ -109,7 +110,7 @@ export class TitleScene extends Phaser.Scene {
     const s = sheet(this, "THE TAMERS' LODGE", { w: 520 }), redo = () => { s.close(); this.build(); this.renown(); };
     txt(this, s.c, s.x + s.w - 34, s.y - 16, `◆ ${save.renown}`, 14, C.gold, 1, 0.5, { bold: true });
     const sc = scroller(this, s.c, s.x, s.y, s.w, s.h);
-    sc.add(txt(this, null, 2, 16, 'The Lodge awards ribbons for what you bring home, win or lose: lands crossed, fights won, creatures evolved, species new to the codex. Trade them here for kit that every later expedition sets out with.', 10, C.dim, 0, 0.5, { wrap: s.w - 4 }), 40);
+    sc.add(txt(this, null, 2, 16, 'The Lodge awards ribbons for what you bring home, win or lose: lands crossed, fights won, stars earned by merging, species new to the codex. Trade them here for kit that every later expedition sets out with.', 10, C.dim, 0, 0.5, { wrap: s.w - 4 }), 40);
     for (const M of META) {
       const lv = metaLvl(M.id), row = this.add.container(0, 0), g = this.add.graphics(), maxed = lv >= M.max, cost = maxed ? 0 : M.cost(lv);
       box(g, 0, 0, s.w, 46, 0x1c1a34, maxed ? 0xffcd75 : 0x4a4670); row.add(g);
@@ -142,8 +143,8 @@ export function howTo(scene, done) {
     ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Packs roam the grass, rivals guard the road, a Warden bars the gate. Each land holds rarer creatures than the last: Common, Uncommon, Rare, Epic, Mythic.'],
     ['star', 0xffcd75, 'CHOOSE WHO FIGHTS', 'Your level is how many you may field, up to eight. Two or more that share a trait wake it, and every element beats two others. Your first partner is chosen for you.'],
     ['sword', 0xff5c7a, 'PLACE THEM WELL', 'Foes strike whoever is nearest: tanks in front, shooters behind. Then read THEIR PLAN. Leapers, piercing lines and blasts all depend on where you stand.'],
-    ['i_fang', 0xffffff, 'ARM THEM RIGHT', 'Fangs for attackers, orbs for casters, shells for whoever stands in front. Foes hold items too, and the best one they hold is your prize.'],
-    ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them. Creatures have no levels: three of a kind merge into the next form.'],
+    ['i_fang', 0xffffff, 'ARM THEM RIGHT', 'Components are few: fangs and claws for attackers, orbs and bells for casters, shells and hides for the front. Any two forge a finished item, always the same one, for good. RECIPES lists them all.'],
+    ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them, always at one star. Creatures have no levels: three of a kind merge into one with another star, the same creature, bigger and far stronger.'],
     ['heart', 0xff5c7a, 'HEARTS AND RIBBONS', "A lost fight costs a heart, a Warden two; lose them all and the expedition ends. Win or lose, the Tamers' Lodge pays ribbons for what you did, to outfit the next one."],
   ];
   L.forEach(([ic, tint, h, d], i) => { const col = i % 2 ? s.R : s.L, y = s.y + 4 + Math.floor(i / 2) * 74; s.c.add(img(scene, null, col.x + 16, y + 14, ic, 3, tint)); txt(scene, s.c, col.x + 40, y, h, 13, C.gold, 0, 0, { bold: true }); txt(scene, s.c, col.x + 40, y + 16, d, 10, C.text, 0, 0, { wrap: col.w - 44 }); });

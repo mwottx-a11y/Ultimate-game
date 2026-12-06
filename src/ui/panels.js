@@ -4,10 +4,10 @@ import Phaser from 'phaser';
 import { G, C, txt, img, box, panel, btn, tap, modal, scroller, monTile, monName, traitChip, hexs, toast } from './kit.js';
 import { ELEM, TRAIT, TRAITS, RARITY_NAME, RARITY_CSS, FERAL, MAX_TRAITS, traitKind, preyOf, predatorsOf } from '../data/core.js';
 import { getSpecies, abilityText } from '../data/species.js';
-import { RARITIES, BASE, POWERS, itemLines, sellValue, CHARMS , JOBS, itemJob, itemFit, suits } from '../data/items.js';
+import { RARITIES, POWERS, itemLines, sellValue, CHARMS, JOBS, itemJob, itemFit, suits, GEAR, PARTS, PART_IDS, makeMade, isPart, fuse, itemBrief, itemIcons, itemKind } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
 import { monStats, abScale, monTraits, foeExtra } from '../sim/battle.js';
-import { teamCap, benchCap, fielded, benched, equip, unequip, sellItem, release, monValue, autoEquip, traitsOf, TUNE } from '../sim/run.js';
+import { teamCap, benchCap, fielded, benched, equip, unequip, sellItem, release, monValue, autoEquip, traitsOf, combine, fuseOn, takeChoice, TUNE } from '../sim/run.js';
 
 export const WIDE = 620, CARD = 344;
 // A titled sheet over everything. Returns { c, x, y, w, h, close }: fill c inside the given box.
@@ -31,22 +31,30 @@ export function oddsRow(scene, parent, x, y, odds, o = {}) {
   odds.forEach((p, i) => { if (!p) return; const t = txt(scene, c, ox, oy, `${RARITY_NAME[i + 1]} ${p}%`, size, RARITY_CSS[i + 1], 0, 0.5, { bold: !!o.bold }); if (o.w && ox + t.width > o.w) { ox = 0; oy += size + 4; t.setPosition(ox, oy); } ox += t.width + 10; });
   c.x = o.center ? x - (ox - 10) / 2 : x; return c;
 }
+// An item's picture. A forged item shows the two components it was made from, so the recipe is always in sight.
+export function itemGlyph(scene, parent, x, y, it, scale = 2) {
+  const R = RARITIES[it.rar], ic = itemIcons(it);
+  if (ic.length === 1) return parent.add(img(scene, null, x, y, ic[0], scale, R.c));
+  parent.add(img(scene, null, x - 2.2 * scale, y - 1.6 * scale, ic[0], scale * 0.72, R.c)); parent.add(img(scene, null, x + 2.2 * scale, y + 1.6 * scale, ic[1], scale * 0.72, R.c));
+}
 export function itemRow(scene, parent, x, y, w, it, cb, o = {}) {
   const R = RARITIES[it.rar], c = scene.add.container(x, y), g = scene.add.graphics();
   box(g, 0, 0, w, 30, 0x1c1a34, o.sel ? 0xffffff : R.c, 1); c.add(g);
-  c.add(img(scene, null, 15, 15, BASE[it.base].icon, 2, R.c));
+  itemGlyph(scene, c, 15, 15, it, 2);
   c.add(txt(scene, null, 30, 9, it.name.slice(0, Math.floor((w - 60) / 6.4)), 12, R.css, 0, 0.5, { bold: true }));
-  c.add(txt(scene, null, 30, 21, itemLines(it).slice(0, 2).join(' · ').slice(0, Math.floor((w - 36) / 4.9)), 9, C.dim, 0, 0.5));
-  if (o.right) c.add(txt(scene, null, w - 6, 9, o.right, 11, C.gold, 1, 0.5));
+  c.add(txt(scene, null, 30, 21, itemBrief(it).slice(0, Math.floor((w - 36) / 4.9)), 9, C.dim, 0, 0.5));
+  if (o.right) c.add(txt(scene, null, w - 6, 9, o.right, 11, o.rightColor || C.gold, 1, 0.5));
   if (parent) parent.add(c);
   if (cb) { const z = scene.add.zone(w / 2, 15, w, 30); c.add(z); tap(scene, z, w, 30, cb, { noScale: true }); }
   return c;
 }
 export function itemCard(scene, it, actions = []) {
-  const R = RARITIES[it.rar], lines = itemLines(it), s = sheet(scene, it.name, { h: 110 + lines.length * 17 + (actions.length ? 44 : 0), color: R.css, border: R.c });
-  s.c.add(img(scene, null, s.x + 18, s.y + 18, BASE[it.base].icon, 4, R.c));
-  txt(scene, s.c, s.x + 44, s.y + 10, `${R.name} ${BASE[it.base].name}`, 12, R.css, 0, 0.5);
-  txt(scene, s.c, s.x + 44, s.y + 26, `Item level ${it.ilvl} · suits ${JOBS[itemJob(it)].name}: ${JOBS[itemJob(it)].who}`, 10, C.dim, 0, 0.5);
+  const R = RARITIES[it.rar], lines = itemLines(it), J = JOBS[itemJob(it)], s = sheet(scene, it.name, { h: 110 + lines.length * 17 + (actions.length ? 44 : 0) + (isPart(it) ? 26 : 0), color: R.css, border: R.c });
+  itemGlyph(scene, s.c, s.x + 18, s.y + 18, it, 4);
+  txt(scene, s.c, s.x + 44, s.y + 10, itemKind(it), 12, R.css, 0, 0.5);
+  txt(scene, s.c, s.x + 44, s.y + 26, (it.kind ? '' : `Item level ${it.ilvl} · `) + (J ? `suits ${J.name}: ${J.who}` : it.kind === 'made' ? 'suits anyone with room for a trait' : 'suits anyone'), 10, C.dim, 0, 0.5);
+  if (it.kind) btn(scene, s.c, s.x + s.w - 76, s.y - 16, 76, 22, 'RECIPES', () => recipeSheet(scene, it.kind === 'part' ? it.part : it.parts[0]), { size: 10 });
+  if (isPart(it)) txt(scene, s.c, s.x + 4, s.y + s.h - (actions.length ? 62 : 18), it.part === 'sigil' ? 'Hand it to a creature holding a component and the two are forged, for good.' : 'Any two components forge a finished item, for good. A creature never holds two loose ones: the second forges with the first.', 9, C.dim, 0, 0.5, { wrap: s.w - 8 });
   let y = s.y + 46; lines.forEach((l, i) => { const t = txt(scene, s.c, s.x + 4, y, l, 12, l[0] === '★' ? C.gold : i === 0 ? C.text : C.cyan, 0, 0, { wrap: s.w - 8 }); y += Math.max(17, t.height + 3); });
   const bw = (s.w - (actions.length - 1) * 8) / Math.max(1, actions.length);
   actions.forEach((a, i) => btn(scene, s.c, s.x + bw / 2 + i * (bw + 8), s.y + s.h - 18, bw, 32, a.label, () => { s.close(); a.cb(); }, { fill: a.fill, border: a.border, size: 13, sfx: a.sfx }));
@@ -75,8 +83,8 @@ export function monCard(scene, mon, o = {}) {
   const c = s.c, L = s.L, R = s.R, redo = () => { s.close(); if (o.onChange) o.onChange(); monCard(scene, mon, o); }, tr = monTraits(mon), team = run ? traitsOf(run) : null;
   // left: who it is
   monTile(scene, c, L.x + 34, s.y + 34, mon, 64);
-  txt(scene, c, L.x + 76, s.y + 8, `${RARITY_NAME[sp.cost]}${sp.anomaly ? ' anomaly' : ''} · ${['', 'first form', 'second form', 'final form'][mon.star]}`, 11, C.dim, 0, 0.5);
-  txt(scene, c, L.x + 76, s.y + 22, mon.star >= 3 ? 'Fully evolved.' : own ? `Evolves when you own three (${run.party.filter(p => p.sp === mon.sp && p.star === mon.star).length}/3).` : 'Three of a kind evolve.', 9, mon.star >= 3 ? C.gold : C.dim, 0, 0.5);
+  txt(scene, c, L.x + 76, s.y + 8, `${RARITY_NAME[sp.cost]}${sp.anomaly ? ' anomaly' : ''} · ${['', 'one star', 'two stars', 'three stars'][mon.star]}`, 11, C.dim, 0, 0.5);
+  txt(scene, c, L.x + 76, s.y + 22, mon.star >= 3 ? 'Three stars: as strong as it gets.' : own ? `Three of a kind gain a star (${run.party.filter(p => p.sp === mon.sp && p.star === mon.star).length}/3).` : 'Three of a kind gain a star.', 9, mon.star >= 3 ? C.gold : C.dim, 0, 0.5);
   traitRow(scene, c, L.x + 76, s.y + 42, tr, { w: 66, count: t => (team && team[t] ? team[t].count : 0) });
   txt(scene, c, L.x + 76, s.y + 60, tr.length === 1 ? 'One trait: it fights harder alone.' : tr.length >= MAX_TRAITS ? 'Three traits: no room for another.' : 'Two traits: room for one more.', 9, C.dim, 0, 0.5);
   const rows = [['Health', st.hp], ['Attack', Math.round(st.ad)], ['Speed', st.as.toFixed(2)], ['Range', st.range], ['Armor', Math.round(st.armor)], ['Ward', Math.round(st.ward)], ['Power', '+' + Math.round(st.ap)], ['Crit', Math.round(st.crit) + '%']];
@@ -89,10 +97,11 @@ export function monCard(scene, mon, o = {}) {
   const phys = ['strike', 'leap', 'volley', 'execute'].includes(ab.t);
   txt(scene, c, R.x + 8, s.y + 24, abilityText(ab, phys ? 1 : abScale(mon) * (1 + st.ap / 100) * (1 + st.abPct / 100)), 11, C.text, 0, 0, { wrap: R.w - 16 });
   y = s.y + 88; txt(scene, c, R.x + 4, y, own ? 'HELD ITEMS (tap to change)' : 'HELD ITEMS', 10, C.dim, 0, 0.5); y += 10;
+  if (own && GEAR.forge) btn(scene, c, R.x + R.w - 38, y - 12, 76, 20, 'RECIPES', () => recipeSheet(scene, (mon.gear.find(isPart) || {}).part || 'fang'), { size: 10 });
   for (let k = 0; k < 2; k++) {
     const it = (mon.gear || [])[k];
     if (it) itemRow(scene, c, R.x, y, R.w, it, () => itemCard(scene, it, own ? [{ label: 'SWAP', cb: () => pickItem(scene, run, mon, k, redo) }, { label: 'TAKE OFF', cb: () => { unequip(run, mon.uid, k); redo(); } }] : []));
-    else { const g = scene.add.graphics(); box(g, R.x, y, R.w, 30, 0x141226, 0x3a3658); c.add(g); txt(scene, c, R.cx, y + 15, own ? (run.bag.length ? '+ equip an item' : 'empty') : 'empty', 11, C.dim); if (own && run.bag.length) { const z = scene.add.zone(R.cx, y + 15, R.w, 30); c.add(z); tap(scene, z, R.w, 30, () => pickItem(scene, run, mon, k, redo), { noScale: true }); } }
+    else { const g = scene.add.graphics(); box(g, R.x, y, R.w, 30, 0x141226, 0x3a3658); c.add(g); txt(scene, c, R.cx, y + 15, own ? (run.bag.length ? (mon.gear.some(isPart) && run.bag.some(isPart) ? '+ add a component to forge' : '+ equip an item') : 'empty') : 'empty', 11, C.dim); if (own && run.bag.length) { const z = scene.add.zone(R.cx, y + 15, R.w, 30); c.add(z); tap(scene, z, R.w, 30, () => pickItem(scene, run, mon, k, redo), { noScale: true }); } }
     y += 34;
   }
   if (own) {
@@ -113,8 +122,49 @@ export function pickItem(scene, run, mon, slot, done) {
   const s = sheet(scene, 'Choose an item', { w: 420 }), sc = scroller(scene, s.c, s.x, s.y, s.w, s.h);
   if (!run.bag.length) txt(scene, s.c, s.cx, s.y + 40, 'Your bag is empty.', 12, C.dim);
   const cls = getSpecies(mon.sp).cls;
-  run.bag.slice().sort((a, b) => itemFit(b, cls) - itemFit(a, cls)).forEach(it => sc.add(itemRow(scene, null, 0, 0, s.w, it, () => itemCard(scene, it, [{ label: 'EQUIP', fill: 0x2a4a30, border: 0xa7f070, cb: () => { equip(run, mon.uid, it.uid, slot); G.audio.sfx('pick'); s.close(); done(); } }]), { right: suits(it, cls) ? 'suits it' : '' }), 34));
+  // what a component would become in this creature's paws is worth more than what it is, so that is how the list is ordered
+  const would = it => { const lone = fuseOn(mon, it); return lone ? fuse(lone, it) : it; };
+  run.bag.slice().sort((a, b) => itemFit(would(b), cls) - itemFit(would(a), cls)).forEach(it => { const lone = fuseOn(mon, it), w = would(it);
+    sc.add(itemRow(scene, null, 0, 0, s.w, it, () => itemCard(scene, it, [{ label: lone ? `FORGE ${w.name.toUpperCase()}` : 'EQUIP', fill: 0x2a4a30, border: 0xa7f070, cb: () => hand(scene, run, mon, it, slot, () => { s.close(); done(); }) }]), { right: lone ? `forges ${w.name}` : suits(it, cls) ? 'suits it' : '', rightColor: lone && !suits(w, cls) ? C.dim : C.gold }), 34); });
   sc.done(); return s;
+}
+// Put an item in a creature's paws. If that would forge two components, show what they make and ask first: it cannot be undone.
+export function hand(scene, run, mon, it, slot, done) {
+  const lone = fuseOn(mon, it), go = () => { equip(run, mon.uid, it.uid, slot); G.audio.sfx(lone ? 'fuse' : 'pick'); done(); };
+  if (lone) forgeConfirm(scene, lone, it, go, `${monName(mon)} holds a ${lone.name}.`); else go();
+}
+export function forgeConfirm(scene, a, b, yes, lead = '') {
+  const it = fuse(a, b), R = RARITIES[it.rar], lines = itemLines(it), s = sheet(scene, `Forge ${it.name}?`, { h: 138 + lines.length * 17, modal: true, color: R.css, border: R.c });
+  itemGlyph(scene, s.c, s.x + 18, s.y + 16, it, 4);
+  txt(scene, s.c, s.x + 44, s.y + 8, `${lead ? lead + ' ' : ''}${a.name} and ${b.name} become ${it.name}.`, 11, C.text, 0, 0, { wrap: s.w - 50 });
+  let y = s.y + 42; lines.forEach(l => { const t = txt(scene, s.c, s.x + 4, y, l, 12, l[0] === '★' ? C.gold : C.cyan, 0, 0, { wrap: s.w - 8 }); y += Math.max(17, t.height + 3); });
+  txt(scene, s.c, s.x + 4, y + 8, 'A forged item can change paws, but never comes apart.', 9, C.dim, 0, 0.5);
+  const bw = (s.w - 8) / 2;
+  btn(scene, s.c, s.x + bw / 2, s.y + s.h - 18, bw, 32, 'NOT YET', () => s.close(), {});
+  btn(scene, s.c, s.x + bw * 1.5 + 8, s.y + s.h - 18, bw, 32, 'FORGE', () => { s.close(); yes(); }, { fill: 0x2a4a30, border: 0xa7f070 });
+  return s;
+}
+// Every recipe that uses one component, with the others a tap away.
+export function recipeSheet(scene, part = 'fang') {
+  const s = sheet(scene, 'RECIPES', { w: WIDE, h: 330 }), c = s.c, tw = s.w / PART_IDS.length;
+  PART_IDS.forEach((id, i) => { const P = PARTS[id], on = id === part; btn(scene, c, s.x + tw * (i + 0.5), s.y + 14, tw - 6, 28, P.name, () => { s.close(); recipeSheet(scene, id); }, { size: 11, icon: P.icon, iconScale: 1.5, iconTint: P.rare ? RARITIES[3].c : 0xffffff, fill: on ? 0x3a3470 : undefined, border: on ? 0xffd24d : undefined }); });
+  txt(scene, c, s.x + 2, s.y + 40, `${PARTS[part].name} alone: ${Object.keys(PARTS[part].st).length ? itemLines({ kind: 'part', part, st: PARTS[part].st }).join(' · ') : 'nothing'}. Forged with…`, 10, C.dim, 0, 0.5);
+  const sc = scroller(scene, c, s.x, s.y + 50, s.w, s.h - 52);
+  PART_IDS.forEach(id => { const it = makeMade(part, id), row = scene.add.container(0, 0), R = RARITIES[it.rar], g = scene.add.graphics(); box(g, 0, 0, s.w, 30, 0x1c1a34, 0x3a3658, 1); row.add(g);
+    row.add(img(scene, null, 14, 15, PARTS[id].icon, 2, PARTS[id].rare ? RARITIES[3].c : 0xffffff)); row.add(txt(scene, null, 28, 15, PARTS[id].name, 11, C.text, 0, 0.5));
+    row.add(txt(scene, null, 70, 15, '→', 12, C.dim, 0, 0.5)); row.add(txt(scene, null, 88, 9, it.name, 12, R.css, 0, 0.5, { bold: true }));
+    const J = JOBS[itemJob(it)]; row.add(txt(scene, null, s.w - 6, 9, J ? 'for ' + J.name : 'for anyone', 9, C.dim, 1, 0.5));
+    row.add(txt(scene, null, 88, 21, itemBrief(it).slice(0, Math.floor((s.w - 96) / 4.9)), 9, C.dim, 0, 0.5));
+    const z = scene.add.zone(s.w / 2, 15, s.w, 30); row.add(z); tap(scene, z, s.w, 30, () => itemCard(scene, it), { noScale: true }); sc.add(row, 34); });
+  sc.done(); return s;
+}
+// A chest of components: take one. It waits on the run until one is taken (see openChest), so this can be shown again after a reload.
+export function choiceSheet(scene, run, done) {
+  const list = run.choice || [], s = sheet(scene, 'CHOOSE A COMPONENT', { w: 420, h: 96 + list.length * 34, modal: true });
+  txt(scene, s.c, s.x + 4, s.y + 8, 'Take one. Any two components forge a finished item.', 11, C.dim, 0, 0.5);
+  btn(scene, s.c, s.x + s.w - 40, s.y - 16, 76, 22, 'RECIPES', () => recipeSheet(scene, list[0] ? list[0].part : 'fang'), { size: 10 });
+  list.forEach((it, i) => itemRow(scene, s.c, s.x, s.y + 22 + i * 34, s.w, it, () => itemCard(scene, it, [{ label: 'TAKE THIS ONE', fill: 0x2a4a30, border: 0xa7f070, sfx: 'pick', cb: () => { takeChoice(run, i); s.close(); if (done) done(); } }]), { right: 'take', rightColor: C.green }));
+  return s;
 }
 export function pickMon(scene, run, title, filter, cb, o = {}) {
   const list = run.party.filter(filter || (() => true)), per = list.length > 5 ? 9 : 5, rows = Math.max(1, Math.ceil(list.length / per)), s = sheet(scene, title, { w: per > 5 ? WIDE : CARD, h: 110 + rows * 62 });
@@ -143,12 +193,20 @@ export function partyScreen(scene, run, o = {}) {
   // the bag
   txt(scene, c, R.x, s.y + 8, `BAG ${run.bag.length}`, 11, C.dim, 0, 0.5);
   btn(scene, c, R.x + R.w - 54, s.y + 8, 108, 22, 'EQUIP BEST', () => { autoEquip(run); G.audio.sfx('pick'); redo(); }, { size: 11 });
+  if (GEAR.forge) btn(scene, c, R.x + R.w - 150, s.y + 8, 76, 22, 'RECIPES', () => recipeSheet(scene, (run.bag.find(isPart) || {}).part || 'fang'), { size: 11 });
   const sc = scroller(scene, c, R.x, s.y + 26, R.w, s.h - 28);
-  if (!run.bag.length) sc.add(txt(scene, null, R.w / 2, 24, 'Nothing spare. Loot drops from battles and chests.', 11, C.dim, 0.5, 0.5, { wrap: R.w - 20 }), 50);
-  run.bag.slice().sort((a, b) => b.rar - a.rar || b.ilvl - a.ilvl).forEach(it => sc.add(itemRow(scene, null, 0, 0, R.w, it, () => itemCard(scene, it, [
-    { label: 'EQUIP ON…', fill: 0x2a4a30, border: 0xa7f070, cb: () => pickMon(scene, run, 'Who holds it?', null, m => { equip(run, m.uid, it.uid, null); G.audio.sfx('pick'); redo(); }) },
+  if (!run.bag.length) sc.add(txt(scene, null, R.w / 2, 30, GEAR.forge ? 'Nothing spare. Components come from wardens, the last rival on the road, alpha packs, one chest in each land, and the camp.' : 'Nothing spare. Loot drops from battles and chests.', 11, C.dim, 0.5, 0.5, { wrap: R.w - 20 }), 60);
+  run.bag.slice().sort((a, b) => b.rar - a.rar || (b.ilvl || 0) - (a.ilvl || 0) || (a.name < b.name ? -1 : 1)).forEach(it => { const mates = isPart(it) ? run.bag.filter(x => x !== it && isPart(x)) : []; sc.add(itemRow(scene, null, 0, 0, R.w, it, () => itemCard(scene, it, [
+    { label: 'GIVE TO…', fill: 0x2a4a30, border: 0xa7f070, cb: () => pickMon(scene, run, 'Who holds it?', null, m => hand(scene, run, m, it, null, redo), { note: isPart(it) ? 'A creature already holding a loose component forges the two together (you are shown the result first).' : '' }) },
+    ...(mates.length ? [{ label: 'FORGE WITH…', fill: 0x3a3020, border: 0xffcd75, cb: () => pickMate(scene, run, it, mates, redo) }] : []),
     { label: `SELL +${sellValue(it)}g`, fill: 0x3a2040, border: 0xff5c7a, sfx: 'coin', cb: () => { sellItem(run, it.uid); redo(); } },
-  ])), 34));
+  ])), 34); });
   sc.done(); return s;
+}
+// forge two components that are both in the bag: choose the second, see the result, confirm
+function pickMate(scene, run, it, mates, done) {
+  const seen = new Set(), list = mates.filter(x => !seen.has(x.part) && seen.add(x.part)), s = sheet(scene, `Forge the ${it.name} with…`, { w: 420, h: 60 + list.length * 34 });
+  list.forEach((x, i) => { const made = fuse(it, x); itemRow(scene, s.c, s.x, s.y + 4 + i * 34, s.w, made, () => { s.close(); forgeConfirm(scene, it, x, () => { combine(run, it.uid, x.uid); G.audio.sfx('fuse'); done(); }); }, { right: '+ ' + x.name, rightColor: C.text }); });
+  return s;
 }
 export { toast, hexs, img, POWERS };

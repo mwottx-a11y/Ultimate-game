@@ -352,7 +352,11 @@ export class World {
     // scenery ring so the board sits somewhere
     for (let k = 0; k < 30; k++) { const a = k / 30 * TAU, rr = 6.2 + hash(k, 9) * 2.5, x = Math.cos(a) * rr * 0.8, z = Math.sin(a) * rr * 1.15 - 0.3; if (z > 2.5 && Math.abs(x) < 4.6) continue; const h = hash(k, 4); this.base = -SLAB; this.stand(h > 0.8 ? b.rock : b.tree === 'tree' && h > 0.4 ? 'tree2' : b.tree, x, 0, z, 0.7 + h * 0.3, 0xffffff, 0, h > 0.5 ? 1 : -1); this.base = 0; }
     // bench strip
-    if (v.bench) { for (let i = 0; i < v.benchN; i++) { const q = v.benchPos(i); this.blocks.add(q.x, 0, q.z, 0.38, SLAB, i < v.bench.length ? 0x34425e : 0x222b3c); } for (const u of v.bench) if (!u.hidden) this.mon(u.frame, u.x, 0, u.z, u.size * 1.0, { bob: 0, shade: 0.3 }); }
+    if (v.bench) { for (let i = 0; i < v.benchN; i++) { const q = v.benchPos(i); this.blocks.add(q.x, 0, q.z, 0.38, SLAB, i < v.bench.length ? 0x34425e : 0x222b3c); } for (const u of v.bench) if (!u.hidden) {
+      // the bench is a shelf, not the field: size is played down to what a slot allows, and stars are pinned to the slot's front edge instead
+      this.mon(u.frame, u.x, 0, u.z, u.size * 0.95 / Math.sqrt(u.grow || 1), { bob: 0, shade: 0.3 });
+      for (let k = 0; k < u.star; k++) this.main.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.21, 0.04 * this.upY, u.z + 0.36 + 0.04 * this.upZ, 0.34, u.star === 3 ? 0xffd24d : u.star === 2 ? 0xdfe8f2 : 0xb08a5a);
+    } }
     for (const u of v.units) this.unit(u, v);
     for (const l of v.lands || []) { const c = l.team === 1 ? 0xff3355 : 0x5aa2ff, k = 0.8 + 0.08 * Math.sin(t * 6); A.add('ringthin', l.x, 0.075, l.z, k, k, c, 1.3, t * 2, 1); M.spr('c_stalker', l.x, 0.28 + 0.06 * Math.sin(t * 5), l.z, 0.55, c); }
     if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35, { shade: 0.42 }); }
@@ -375,19 +379,17 @@ export class World {
     if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, Y(top + 0.05), Z(top + 0.05) + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
     if (u.burn && Math.random() < 0.15) this.parts.push({ x: u.x + (Math.random() - 0.5) * 0.4, y: 0.6, z: u.z, vx: 0, vy: 1.6, vz: 0, life: 0.3, max: 0.3, color: 0xff7a3d, size: 0.14, grav: 0 });
     if (u.hp == null) {
-      // before the fight: its stars, what it holds, and (while you carry a creature) whether that creature beats it
-      if (u.star > 1) for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.24, Y(top + 0.08), Z(top + 0.08) + 0.01, 0.42, u.star === 3 ? 0xffd24d : 0xc8d8ea);
-      const gt = top + (u.star > 1 ? 0.34 : 0.1), gy = Y(gt), gz = Z(gt); (u.gear || []).forEach((it, k, a) => { const gx = u.x + (k - (a.length - 1) / 2) * 0.38; M.add('px', gx, gy - 0.03, gz + 0.012, 0.35, 0.35, 0x0d0b1a); M.spr(it.icon, gx, gy, gz + 0.014, 0.5, it.c); });
+      // before the fight: what it holds, and (while you carry a creature) whether that creature beats it. Its stars are its size.
+      const gt = top + 0.1, gy = Y(gt), gz = Z(gt); (u.gear || []).forEach((it, k, a) => { const gx = u.x + (k - (a.length - 1) / 2) * 0.38; M.add('px', gx, gy - 0.03, gz + 0.012, 0.35, 0.35, 0x0d0b1a); if (it.icons.length > 1) { M.spr(it.icons[0], gx - 0.07, gy + 0.05, gz + 0.014, 0.34, it.c); M.spr(it.icons[1], gx + 0.07, gy - 0.05, gz + 0.015, 0.34, it.c); } else M.spr(it.icons[0], gx, gy, gz + 0.014, 0.5, it.c); });
       if (u.hint) { const c = u.hint > 0 ? 0x6fe07a : 0xff5c7a, k = 1.25 * size + 0.08 * Math.sin(t * 7); A.add('ringthin', u.x, 0.07, u.z, k, k, c, 1.5, 0, 1); A.add('glow', u.x, 0.05, u.z, 1.8 * size, 1.8 * size, c, 0.5, 0, 1); }
       return;
     }
-    // bars: health (with shield), mana, star pips
+    // bars: health (with shield) and mana
     const bw = 0.82 * Math.min(1.4, size), by = Y(top + 0.1), bz = Z(top + 0.1), hp = Math.max(0, Math.min(1, u.hp)), shd = Math.min(1 - hp + 0.3, u.shield || 0);
     M.add('px', u.x, by - 0.02, bz + 0.01, bw + 0.06, 0.2, 0x0d0b1a);
     if (hp > 0) M.add('px', u.x - bw / 2 + bw * hp / 2, by, bz + 0.012, bw * hp, 0.1, u.team === 0 ? 0x6fe07a : 0xff5c7a);
     if (shd > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, hp) - (hp + shd > 1 ? bw * (hp + shd - 1) : 0) + bw * shd / 2, by, bz + 0.013, bw * shd, 0.1, 0xf4f4f4);
     if (u.mana > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, u.mana) / 2, by + 0.11, bz + 0.012, bw * Math.min(1, u.mana), 0.045, u.mana >= 1 ? 0xffffff : 0x5aa2ff);
-    for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.22, by + 0.18, bz + 0.01, 0.36, u.star === 3 ? 0xffd24d : u.star === 2 ? 0xc8d8ea : 0xb08a5a);
   }
 
   // ---------- title backdrop: a parade through the first wood ----------

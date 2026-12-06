@@ -1,6 +1,7 @@
 // Quirks (one or two per creature, rolled when you meet it), relics (run-wide, from wardens and shrines),
 // and what the Tamers' Lodge trades for ribbons between expeditions.
 import { ELEMS, CLASSES, TRIBES, ELEM, CLASS, TRIBE } from './core.js';
+import { GEAR } from './items.js';
 
 // st: stat mods the sim adds up. flag: behaviour the sim checks by name. w: weight when rolling.
 export const QUIRKS = {
@@ -12,8 +13,8 @@ export const QUIRKS = {
   thick: { name: 'Thick-hided', d: '+22 Armor and Ward', st: { armor: 22, ward: 22 }, w: 10 },
   thirsty: { name: 'Thirsty', d: '10% lifesteal', st: { ls: 10 }, w: 7 },
   eager: { name: 'Eager', d: 'Starts with 35 mana', st: { mana0: 35 }, w: 7 },
-  giant: { name: 'Giant', d: '+35% health, -10% attack speed. It is big.', st: { hpPct: 35, asPct: -10 }, scale: 1.25, w: 5 },
-  tiny: { name: 'Tiny', d: '+25% attack speed, -15% health. It is small.', st: { asPct: 25, hpPct: -15 }, scale: 0.8, w: 5 },
+  giant: { name: 'Giant', d: '+35% health, -10% attack speed. It is a little big for its stars.', st: { hpPct: 35, asPct: -10 }, scale: 1.12, w: 5 },
+  tiny: { name: 'Tiny', d: '+25% attack speed, -15% health. It is a little small for its stars.', st: { asPct: 25, hpPct: -15 }, scale: 0.9, w: 5 },
   volatile: { name: 'Volatile', d: 'Explodes when it falls, for 18% of its max health.', flag: 'volatile', w: 5 },
   lucky: { name: 'Lucky', d: 'Its kills have a 20% chance to drop 1 gold.', flag: 'lucky', w: 4 },
   stubborn: { name: 'Stubborn', d: 'Stuns and chills last half as long on it.', flag: 'stubborn', w: 5 },
@@ -34,7 +35,7 @@ export const RELICS = {
   heartstone: { name: 'Heartstone', d: '+2 max hearts, and heals 2 now.', icon: 'r_heart' },
   piggy: { name: 'Hollow Gourd', d: 'Interest can reach 5 gold instead of 3.', icon: 'r_gourd' },
   whistle: { name: 'Bone Whistle', d: '+20% befriending chance.', icon: 'r_whistle' },
-  clover: { name: 'Four-leaf Clover', d: 'Loot is much more likely to be rare.', icon: 'r_clover' },
+  clover: { name: 'Four-leaf Clover', get d() { return GEAR.forge ? 'A chest that holds components offers five to choose from instead of three.' : 'Loot is much more likely to be rare.'; }, icon: 'r_clover' },
   vanguard: { name: 'Vanguard Stone', d: 'Creatures placed in your front row take 15% less damage.', icon: 'r_van' },
   perch: { name: 'High Perch', d: 'Creatures placed in your back row deal 18% more damage.', icon: 'r_perch' },
   warhorn: { name: 'War Horn', d: 'Your team opens each battle 35% faster for 4s.', icon: 'r_horn' },
@@ -56,7 +57,7 @@ export const RELICS = {
   purist: { name: "Purist's Seal", d: 'If your whole team shares an element: +30% damage and health.', icon: 'r_seal' },
   den: { name: 'Den Stone', d: 'Creatures that start with two or more allies beside them open with a 20% shield.', icon: 'r_den' },
   underdog: { name: 'Underdog', d: 'One-star creatures gain 35% health and Attack.', icon: 'r_pup' },
-  nursery: { name: 'Nursery', d: 'Creatures you befriend arrive holding an item.', icon: 'r_egg' },
+  nursery: { name: 'Nursery', get d() { return GEAR.forge ? 'The first creature you befriend in each land arrives holding a component.' : 'Creatures you befriend arrive holding an item.'; }, icon: 'r_egg' },
   compass: { name: 'Wild Compass', d: 'Every land has one more anomaly and one more chest.', icon: 'r_compass' },
 };
 for (const e of ELEMS) RELICS['ban_' + e] = { name: ELEM[e].name + ' Banner', d: `Your team counts as having 1 more ${ELEM[e].name} creature.`, icon: 'r_banner', tint: ELEM[e].c, emblem: e };
@@ -72,7 +73,7 @@ export const META = [
   { id: 'hearts', name: 'Stout Heart', d: '+1 max heart per rank.', max: 2, cost: r => 120 + 180 * r },
   { id: 'pouch', name: 'Charm Pouch', d: '+2 starting charms per rank.', max: 3, cost: r => 30 + 30 * r },
   { id: 'voice', name: 'Gentle Voice', d: '+5% befriending chance per rank.', max: 4, cost: r => 40 + 40 * r },
-  { id: 'luck', name: "Finder's Luck", d: 'Loot is rarer, more with each rank.', max: 5, cost: r => 40 + 40 * r },
+  { id: 'luck', name: "Finder's Luck", get d() { return GEAR.forge ? 'A chest of components is 3% likelier to hold a Sigil, per rank.' : 'Loot is rarer, more with each rank.'; }, max: 5, cost: r => 40 + 40 * r },
   { id: 'mentor', name: 'Mentor', d: '+1 starting tamer XP per rank: a third creature sooner.', max: 3, cost: r => 50 + 50 * r },
   { id: 'bench', name: 'Bigger Wagon', d: '+1 bench slot per rank.', max: 2, cost: r => 80 + 120 * r },
   { id: 'bank', name: 'Savings', d: '+1 interest cap per rank.', max: 2, cost: r => 100 + 100 * r },

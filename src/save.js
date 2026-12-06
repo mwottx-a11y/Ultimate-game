@@ -1,6 +1,6 @@
 // Two saves: the profile (ribbons, kept as `renown`; Lodge kit; codex; options) and the expedition in progress.
 import { META, RELICS, RELIC_WAS } from './data/relics.js';
-const KEY = 'wildchorus_v1', RUN_KEY = 'wildchorus_run_v2';
+const KEY = 'wildchorus_v1', RUN_KEY = 'wildchorus_run_v3';
 const fresh = () => ({
   renown: 0, meta: {}, codex: {}, asc: 0, maxAsc: 0, starters: ['cindkit', 'sproutle', 'zapkit'], look: 0,
   stats: { runs: 0, wins: 0, bestZone: 0, caught: 0, battles: 0, renown: 0 },

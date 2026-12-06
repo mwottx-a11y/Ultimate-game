@@ -1,5 +1,6 @@
-// Procedural creatures. A species is a body plan, three colours and a handful of features; each of its three
-// forms is the same plan drawn bigger and with more on it (horns, wings, crests arrive as it evolves).
+// Procedural creatures. A species is a body plan, three colours and a handful of features. The game shows form 1
+// only, at three sizes (stars make a creature bigger, not different; see atlas.monSp). The plans can still draw the
+// two larger forms a species once evolved into (more horns, wings, crests): unused, and kept.
 // Everything is seeded by the species, so a creature looks the same on every device and in every run.
 import { rng } from '../rng.js';
 import { Px, shiftHue, mixCol, zig } from './pixel.js';

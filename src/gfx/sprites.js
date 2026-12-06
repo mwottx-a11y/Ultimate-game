@@ -2,6 +2,8 @@
 // (a new aspect, a shiny, an anomaly), so the atlas grows as you explore; `atlas.version` ticks when it does.
 import { Px, mixCol, zig } from './pixel.js';
 import { drawCreature } from './creature.js';
+
+export const GROW = [0, 1, 1.3, 1.62], TEXELS = [0, 6, 8, 10];        // by stars: how much taller a creature stands, and how finely it is drawn
 import { getSpecies } from '../data/species.js';
 import { ELEMS, ELEM, CLASSES } from '../data/core.js';
 
@@ -67,7 +69,7 @@ const G = {
   claw: ['w..w..w', 'w..w..w', 'w..w..w', 'ww.ww.w', '.w.ww.w', '.w..w.w', '....w..'], hide: ['ww...ww', 'wwwwwww', '.wwwww.', '.wwwww.', '.wwwww.', 'wwwwwww', 'ww...ww'],
   shell: ['..www..', '.wwwww.', 'ww.w.ww', 'wwwwwww', 'ww.w.ww', '.wwwww.', '.......'], orb: ['..www..', '.w.www.', 'w.wwwww', 'wwwwwww', 'wwwwwww', '.wwwww.', '..www..'],
   bell: ['...w...', '..www..', '.wwwww.', '.wwwww.', 'wwwwwww', '.......', '...w...'], collar: ['.wwwww.', 'w.....w', 'w.....w', 'w.....w', '.wwwww.', '...w...', '..www..'],
-  seed: ['....ww.', '...w...', '..www..', '.wwwww.', '.wwwww.', '.wwwww.', '..www..'], talisman: ['..www..', '.w...w.', '..w.w..', '...w...', '..www..', '.wwwww.', '..www..'],
+  seed: ['....ww.', '...w...', '..www..', '.wwwww.', '.wwwww.', '.wwwww.', '..www..'], talisman: ['..www..', '.w...w.', '..w.w..', '...w...', '..www..', '.wwwww.', '..www..'], sigil: ['...w...', '..www..', '.ww.ww.', 'ww.w.ww', '.ww.ww.', '..www..', '...w...'],
   tent: ['...w...', '..www..', '..www..', '.ww.ww.', '.ww.ww.', 'ww...ww', 'ww...ww'], skull: ['.wwwww.', 'wwwwwww', 'w..w..w', 'w..w..w', 'wwwwwww', '.w.w.w.', '.w.w.w.'],
   feather: ['....www', '...wwww', '..wwww.', '.wwww..', '.www...', 'w.w....', 'w......'], flask: ['..www..', '...w...', '...w...', '..www..', '.wwwww.', 'wwwwwww', '.wwwww.'],
   banner: ['wwwwwww', 'wwwwwww', 'wwwwwww', 'wwwwwww', 'www.www', 'ww...ww', 'w.....w'], book: ['www.www', 'w.www.w', 'w.www.w', 'w.www.w', 'www.www', 'wwwwwww', '.......'],
@@ -84,7 +86,7 @@ const ICON = {
   e_fire: 'flame', e_nature: 'leaf', e_volt: 'bolt', e_steel: 'gear', e_frost: 'flake', e_arcane: 'star', e_void: 'rift',
   t_pack: 'paw', t_sky: 'feather', t_titan: 'horn', t_spirit: 'moon',
   c_bulwark: 'shield', c_striker: 'sword', c_stalker: 'fang', c_seer: 'eye', c_ranger: 'bow', c_mender: 'plus',
-  i_fang: 'fang', i_claw: 'claw', i_hide: 'hide', i_shell: 'shell', i_talisman: 'talisman', i_orb: 'orb', i_bell: 'bell', i_eye: 'eye', i_collar: 'collar', i_seed: 'seed',
+  i_fang: 'fang', i_claw: 'claw', i_hide: 'hide', i_shell: 'shell', i_talisman: 'talisman', i_orb: 'orb', i_bell: 'bell', i_eye: 'eye', i_collar: 'collar', i_seed: 'seed', i_sigil: 'sigil',
   r_tent: 'tent', r_heart: 'heart', r_gourd: 'coin', r_whistle: 'horn', r_clover: 'leaf', r_van: 'shield', r_perch: 'bow', r_horn: 'horn', r_scale: 'shield', r_moon: 'moon', r_spurs: 'bolt', r_fitted: 'collar',
   r_feather: 'feather', r_ration: 'bag', r_under: 'arrow', r_board: 'book', r_quill: 'feather', r_duet: 'paw', r_note: 'note', r_coin: 'coin', r_prism: 'prism', r_wild: 'paw', r_rainbow: 'star', r_seal: 'lock',
   r_den: 'tent', r_pup: 'paw', r_egg: 'egg', r_compass: 'compass', r_banner: 'banner', b_splice: 'rift', b_evolve: 'arrow', b_pact: 'skull', b_train: 'book', b_mutate: 'dice',
@@ -172,7 +174,14 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
   atlas.mon = m => atlas.monSp(m.sp, m.star, m.aspect, m.shiny);
   // every creature frame is made here: from finished art where a form has some (see art.js), drawn otherwise
   atlas.art = {};
-  atlas.monSp = (spId, star, aspect, shiny) => { const k = atlas.monKey(spId, star, aspect, shiny); if (!frames[k]) { const art = atlas.art[`${spId}:${star}`]; put(k, art ? art(aspect, shiny) : drawCreature(getSpecies(spId), star, { aspect, shiny })); } return k; };
+  // Stars change a creature's size and nothing else: it is one drawing (or one picture, once it has art), handed over
+  // with fewer texels to the art unit so that it stands GROW times as tall. Drawn creatures are rasterised finer as
+  // they grow, so a three-star is as crisp as a one-star.
+  atlas.monSp = (spId, star, aspect, shiny) => {
+    const k = atlas.monKey(spId, star, aspect, shiny);
+    if (!frames[k]) { const art = atlas.art[spId], im = art ? art(aspect, shiny) : drawCreature(getSpecies(spId), 1, { aspect, shiny, k: TEXELS[star] }); put(k, { ...im, s: im.s / GROW[star] }); }
+    return k;
+  };
   return atlas;
 }
 export const ELEM_ICON = Object.fromEntries(ELEMS.map(e => [e, ELEM[e].icon]));

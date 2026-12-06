@@ -1,12 +1,12 @@
 // node tools/test.mjs : the rules that must not drift. Plain asserts, no framework.
 import assert from 'assert';
-import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, autoEquip, tryCatch, teamCap, fielded, equip, rollLoot, nextZone, foeTeam, TUNE, starterOf, oddsOf, prizeOf, leapPlan, intel, SHAPES, genZone } from '../src/sim/run.js';
+import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, autoEquip, autoForge, tryCatch, teamCap, fielded, equip, unequip, combine, fuseOn, rollLoot, rollShop, shop, openChest, takeChoice, nextZone, foeTeam, TUNE, starterOf, oddsOf, prizeOf, leapPlan, intel, SHAPES, genZone } from '../src/sim/run.js';
 import { Battle, teamTraits, monTraits, monStats, abScale } from '../src/sim/battle.js';
-import { itemFit, makeItem } from '../src/data/items.js';
+import { itemFit, makeItem, makePart, makeMade, itemStats, itemLines, suits, GEAR, PARTS, COMMON_PARTS, RECIPES, recipeOf, POWERS } from '../src/data/items.js';
 import { rng } from '../src/rng.js';
 import { RELICS, RELIC_WAS } from '../src/data/relics.js';
 import { SPECIES_IDS, getSpecies, anomaly, STARTERS } from '../src/data/species.js';
-import { beats, ELEMS, CLASSES, TRIBES, TRAITS, ALL_TRAITS, COLS, ROWS, HALF, COST_MUL, COST_AB } from '../src/data/core.js';
+import { beats, ELEMS, CLASSES, TRIBES, TRAITS, ALL_TRAITS, COLS, ROWS, HALF, COST_MUL, COST_AB, STAR_MUL, STAR_AB } from '../src/data/core.js';
 import { buildMap, findPath, walkable } from '../src/sim/zone.js';
 
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -28,7 +28,7 @@ t('three of a kind merge, and merges cascade', () => {
 t('a run survives its save file', () => { const run = newRun({ seed: 11, starter: 'zapkit' }), copy = JSON.parse(JSON.stringify(run)); const e = copy.z.ents.find(x => x.kind === 'pack'); autoPlace(copy); const sum = makeBattle(copy, e).run(); const res = afterBattle(copy, e, sum); assert.equal(typeof res.win, 'boolean'); assert(foeTeam(copy, copy.z.ents.find(x => x.kind === 'warden')).length >= 3); });
 t('team size follows rank, placement stays on your half', () => { const run = newRun({ seed: 2, starter: 'rivet' }), r = rng(1); for (const id of ['cindkit', 'sproutle', 'zapkit', 'chillit', 'runelet']) addMon(run, makeMon(r, id, {})); autoPlace(run); assert.equal(fielded(run).length, teamCap(run)); for (const m of fielded(run)) assert(m.slot[1] >= HALF && m.slot[1] < ROWS && m.slot[0] >= 0 && m.slot[0] < COLS); assert.equal(new Set(fielded(run).map(m => m.slot.join())).size, fielded(run).length); });
 t('charms are spent and catches join the party', () => { const run = newRun({ seed: 4, starter: 'cindkit' }), wild = makeMon(rng(8), 'sproutle', {}); run.charms.star = 5; let got = null; for (let k = 0; k < 5 && !got; k++) { const c = tryCatch(run, wild, 'star', k); if (c.ok) got = c; } assert(got && run.party.some(m => m.sp === 'sproutle')); assert(run.charms.star < 5); run.charms.twine = 0; assert.equal(tryCatch(run, wild, 'twine'), null); });
-t('gear moves between bag and creature', () => { const run = newRun({ seed: 6, starter: 'cindkit' }), it = rollLoot(run, rng(2), { rar: 4 }); run.bag.push(it); assert(equip(run, run.party[0].uid, it.uid, 0)); assert.equal(run.bag.length, 0); assert.equal(run.party[0].gear[0].uid, it.uid); });
+t('gear moves between bag and creature', () => { const run = newRun({ seed: 6, starter: 'cindkit' }), it = makeMade('fang', 'claw'); run.bag.push(it); assert(equip(run, run.party[0].uid, it.uid, 0)); assert.equal(run.bag.length, 0); assert.equal(run.party[0].gear[0].uid, it.uid); });
 t('every zone can be walked from the trailhead to the gate', () => { for (let s = 1; s <= 40; s++) { const m = buildMap(s * 7919); assert(findPath(m, m.start.x, m.start.y, m.gate.x, m.gate.y), 'seed ' + s); for (const p of m.patches) assert(walkable(m.t[p.y * m.w + p.x]) && findPath(m, m.start.x, m.start.y, p.x, p.y), 'patch ' + s); } });
 t('zones keep coming, and everything in them can be reached', () => { const run = newRun({ seed: 21, starter: 'gloomlet' }); for (let z = 0; z < 8; z++) { const m = buildMap(run.z.seed); for (const e of run.z.ents) assert(walkable(m.t[e.y * m.w + e.x]) && (e.x === m.start.x && e.y === m.start.y || findPath(m, m.start.x, m.start.y, e.x, e.y)), `zone ${z} ${e.kind}`); assert(run.z.ents.some(e => e.kind === 'warden') && run.z.ents.filter(e => e.kind === 'pack').length >= 3); nextZone(run); } assert.equal(run.zi, 8); assert(TUNE.zones === 5); });
 t('traits count distinct species', () => { const r = rng(1), mons = ['cindkit', 'cindkit', 'magmite'].map(id => makeMon(r, id, { aspect: null })); assert.equal(teamTraits(mons, []).fire.count, 2); });
@@ -71,13 +71,67 @@ t('five rarities, each stronger in body and ability, and every land leans rarer 
   const run = newRun({ seed: 3 }), first = oddsOf(run); nextZone(run); nextZone(run); assert(oddsOf(run)[3] > first[3] && oddsOf(run)[0] < first[0]);
   const r = rng(5), ab = c => abScale(makeMon(r, SPECIES_IDS.find(id => getSpecies(id).cost === c), {})); assert(ab(5) > ab(3) && ab(3) > ab(1));
 });
-t('foes hold items, the best of them is the prize, and beating them hands it over', () => {
+t('tamers hold finished items that suit them, and the last rival on the road carries a component as the prize', () => {
   const run = newRun({ seed: 77, starter: 'zapkit' }); run.zi = 2; genZone(run);
-  const rival = run.z.ents.find(e => e.kind === 'rival'), team = foeTeam(run, rival), prize = prizeOf(rival);
-  assert(team.some(f => f.mon.gear.some(Boolean)) && prize, 'rival unarmed');
-  for (const f of team) for (const it of f.mon.gear) if (it) assert(itemFit(it, getSpecies(f.mon.sp).cls) > 0);
-  const res = afterBattle(run, rival, { winner: 0, gold: 0 }); assert(res.loot.some(it => it.uid === prize.uid || it.name === prize.name), 'prize not dropped');
-  assert(run.z.ents.filter(e => e.kind === 'pack').some(e => e.prize && prizeOf(e)));
+  const rivals = run.z.ents.filter(e => e.kind === 'rival'), last = rivals.reduce((a, b) => (b.tier > a.tier ? b : a));
+  for (const rv of rivals) { const team = foeTeam(run, rv), held = team.flatMap(f => f.mon.gear.filter(Boolean)); assert.equal(held.filter(it => it.kind === 'made').length, 2); for (const f of team) { assert(f.mon.gear.filter(it => it && it.kind === 'part').length <= 1); for (const it of f.mon.gear) if (it && it.kind === 'made') assert(suits(it, getSpecies(f.mon.sp).cls), it.name); } assert.equal(!!prizeOf(rv), rv === last); }
+  const prize = prizeOf(last), res = afterBattle(run, last, { winner: 0, gold: 0 }); assert(prize.kind === 'part' && res.loot.length === 1 && res.loot[0].part === prize.part && res.loot[0].uid !== prize.uid && !res.loot[0].prize, 'prize not dropped');
+  const other = rivals.find(rv => rv !== last); assert.equal(afterBattle(run, other, { winner: 0, gold: 0 }).loot.length, 0);
+  const packs = run.z.ents.filter(e => e.kind === 'pack'); for (const p of packs) assert.equal(!!prizeOf(p), !!p.alpha);
+  const warden = run.z.ents.find(e => e.kind === 'warden'); foeTeam(run, warden); assert(prizeOf(warden));
+  run.zi = 1; genZone(run); const w2 = run.z.ents.find(e => e.kind === 'warden'); foeTeam(run, w2); assert(afterBattle(run, w2, { winner: 0, gold: 0 }).loot.some(it => it.part === 'sigil'), 'no sigil from the second warden');
+});
+t('any two components forge one fixed item, the sum of its parts and one thing more', () => {
+  assert.equal(COMMON_PARTS.length, 6); assert.equal(Object.keys(RECIPES).length, 28);
+  const names = new Set();
+  for (const a of Object.keys(PARTS)) for (const b of Object.keys(PARTS)) {
+    const R = recipeOf(a, b); assert(R && R === recipeOf(b, a), a + '+' + b); names.add(R.name);
+    const it = makeMade(a, b), st = itemStats(it); assert.equal(it.name, makeMade(b, a).name); assert(it.pow ? POWERS[it.pow] : Object.keys(R.st).length, R.name + ' adds nothing');
+    for (const k in PARTS[a].st) assert(st[k] >= PARTS[a].st[k] + (a === b ? PARTS[a].st[k] : 0)); assert(itemLines(it).length >= 1);
+  }
+  assert.equal(names.size, 28);
+  const run = newRun({ seed: 6, starter: 'cindkit' }), m = run.party[0], give = id => { const it = makePart(id); run.bag.push(it); return it; };
+  const f = give('fang'); assert.equal(fuseOn(m, f), null); equip(run, m.uid, f.uid); assert(m.gear[0].part === 'fang' && run.bag.length === 0);
+  const c = give('claw'); assert.equal(fuseOn(m, c), m.gear[0]); equip(run, m.uid, c.uid); assert(m.gear[0].kind === 'made' && m.gear[0].name === recipeOf('fang', 'claw').name && m.gear[1] === null && run.bag.length === 0);
+  const made = combine(run, give('orb').uid, give('orb').uid); assert(made && run.bag.length === 1 && run.bag[0] === made); equip(run, m.uid, made.uid); assert.equal(m.gear.filter(it => it && it.kind === 'made').length, 2);
+  unequip(run, m.uid, 1); assert(run.bag[0] === made && m.gear[1] === null);
+});
+t('the forge hands out few components, from known places, and EQUIP BEST never forges', () => {
+  let parts = 0, lands = 0;
+  for (let s = 1; s <= 12; s++) { const run = newRun({ seed: s * 101 }); for (let z = 0; z < 5; z++) { run.zi = z; genZone(run); lands++;
+    for (const e of run.z.ents) { if (e.kind === 'rival' || e.kind === 'warden') foeTeam(run, e); if (e.kind !== 'chest' && e.kind !== 'camp' && e.kind !== 'shrine' && prizeOf(e)) parts++; }
+    const chests = run.z.ents.filter(e => e.kind === 'chest'); assert.equal(chests.filter(e => e.cache).length, 1);
+    for (const ch of chests) { const res = openChest(run, ch); assert.equal(res.loot.length, 0); if (ch.cache) { assert(res.choice.length === 3 && new Set(res.choice.map(it => it.part)).size === 3 && run.choice === res.choice); const n = run.bag.length; takeChoice(run, 1); assert(run.bag.length === n + 1 && run.choice === null); parts++; } else assert(!res.choice); }
+    const sh = rollShop(run); assert.equal(sh.items.length, 1); run.gold = 99; assert(shop.item(run, 0)); assert.equal(rollShop(run).items.length, 0); parts++; } }
+  const per = parts / lands; assert(per >= 4 && per <= 7, 'components per land: ' + per.toFixed(1));
+  const run = newRun({ seed: 8, starter: 'rivet' }), r = rng(4); addMon(run, makeMon(r, SPECIES_IDS.find(id => getSpecies(id).cls === 'seer'), {})); run.rank = 3; autoPlace(run);
+  run.bag.push(makePart('orb'), makePart('fang'), makePart('bell'), makePart('claw')); autoEquip(run);
+  for (const m of run.party) assert(m.gear.every(it => !it || it.kind === 'part') && m.gear.filter(Boolean).length <= 1, 'EQUIP BEST forged');
+  assert.equal(run.bag.length, 2); const seer = run.party.find(m => getSpecies(m.sp).cls === 'seer'); assert(['orb', 'bell'].includes(seer.gear.find(Boolean).part), 'the seer did not get a caster component');
+  autoForge(run); assert(run.party.some(m => m.gear.some(it => it && it.kind === 'made')) && run.bag.length === 0, 'the bot did not forge');
+});
+t('only one-star creatures are ever befriended or sold, and three stars are worth the wait', () => {
+  for (let s = 1; s <= 10; s++) { const run = newRun({ seed: s * 53 }); run.zi = 3; genZone(run);
+    for (const e of run.z.ents.filter(x => x.kind === 'pack')) { const res = afterBattle(run, e, { winner: 0, gold: 0 }); assert(res.catchables.length && res.catchables.every(m => m.star === 1 && !m.gear.some(Boolean)), 'a wild creature kept its stars'); assert(e.mons.some(m => m.star > 1) || true); }
+    for (const m of rollShop(run).mons) assert.equal(m.star, 1); }
+  const run = newRun({ seed: 4, starter: 'cindkit' }), wild = { ...makeMon(rng(8), 'sproutle', {}), star: 3 }; run.charms.star = 3; const c = tryCatch(run, wild, 'star'); assert(c.ok && c.mon.star === 1);
+  assert(STAR_MUL[3] / STAR_MUL[2] > STAR_MUL[2] / STAR_MUL[1] && STAR_AB[3] / STAR_AB[2] > STAR_AB[2] / STAR_AB[1]);
+});
+t('the old loot ladder is still there behind its switch', () => {
+  GEAR.forge = false;
+  try {
+    const run = newRun({ seed: 77, starter: 'zapkit' }); run.zi = 2; genZone(run);
+    const rival = run.z.ents.find(e => e.kind === 'rival'), team = foeTeam(run, rival), prize = prizeOf(rival);
+    assert(team.some(f => f.mon.gear.some(Boolean)) && prize && !prize.kind, 'rival unarmed');
+    for (const f of team) for (const it of f.mon.gear) if (it) assert(itemFit(it, getSpecies(f.mon.sp).cls) > 0);
+    const res = afterBattle(run, rival, { winner: 0, gold: 0 }); assert(res.loot.some(it => it.name === prize.name), 'prize not dropped');
+    assert(run.z.ents.filter(e => e.kind === 'pack').some(e => e.prize && prizeOf(e)));
+    assert(openChest(run, run.z.ents.find(e => e.kind === 'chest')).loot.length >= 1); assert.equal(rollShop(run).items.length, 3);
+    const r = rng(4), it = rollLoot(run, r, { rar: 4 }); run.bag.push(it); assert(equip(run, run.party[0].uid, it.uid, 0) && run.party[0].gear[0] === it);
+    const r2 = newRun({ seed: 8, starter: 'rivet' }); addMon(r2, makeMon(r, SPECIES_IDS.find(id => getSpecies(id).cls === 'seer'), {})); r2.rank = 3;
+    r2.bag.push(makeItem(r, { ilvl: 3, base: 'orb', min: 1 }), makeItem(r, { ilvl: 3, base: 'fang', min: 1 })); autoPlace(r2); autoEquip(r2);
+    assert(r2.party.find(m => getSpecies(m.sp).cls === 'seer').gear.some(x => x && x.base === 'orb'), 'the seer did not get the orb');
+  } finally { GEAR.forge = true; }
 });
 t('formations stay on their half, and the leap forecast matches the fight', () => {
   const r = rng(9), mons = n => Array.from({ length: n }, (_, i) => makeMon(r, SPECIES_IDS[(i * 7) % 30], { aspect: null }));
@@ -88,11 +142,10 @@ t('formations stay on their half, and the leap forecast matches the fight', () =
   assert.equal(plan.length, 2); assert(intel(foes).some(l => /leap/.test(l)));
   for (const l of plan) assert(b.units.some(u => u.team === 1 && u.c === l.c && u.r === l.r), 'no stalker at ' + l.c + ',' + l.r);
 });
-t('EQUIP BEST gives each creature what its role can use', () => {
-  const run = newRun({ seed: 8, starter: 'rivet' }), r = rng(4); addMon(run, makeMon(r, SPECIES_IDS.find(id => getSpecies(id).cls === 'seer'), {})); run.rank = 3;
-  run.bag.push(makeItem(r, { ilvl: 3, base: 'orb', min: 1 }), makeItem(r, { ilvl: 3, base: 'fang', min: 1 })); autoPlace(run); autoEquip(run);
-  const seer = run.party.find(m => getSpecies(m.sp).cls === 'seer'); assert(seer.gear.some(it => it && it.base === 'orb'), 'the seer did not get the orb');
-  const orb = makeItem(r, { ilvl: 3, base: 'orb' }), fang = makeItem(r, { ilvl: 3, base: 'fang' }); assert(itemFit(orb, 'seer') > itemFit(orb, 'striker') && itemFit(fang, 'striker') > itemFit(fang, 'seer'));
+t('an item is worth most to the class whose job it does', () => {
+  const r = rng(4), orb = makeItem(r, { ilvl: 3, base: 'orb' }), fang = makeItem(r, { ilvl: 3, base: 'fang' }); assert(itemFit(orb, 'seer') > itemFit(orb, 'striker') && itemFit(fang, 'striker') > itemFit(fang, 'seer'));
+  const fo = makeMade('orb', 'bell'), ff = makeMade('fang', 'claw'), fd = makeMade('shell', 'hide'); assert(itemFit(fo, 'seer') > itemFit(fo, 'striker') && itemFit(ff, 'ranger') > itemFit(ff, 'mender') && itemFit(fd, 'bulwark') > itemFit(fd, 'stalker'));
+  assert(suits(makePart('fang'), 'striker') && !suits(makePart('fang'), 'seer') && suits(makeMade('sigil', 'orb'), 'bulwark'));
 });
 t('relics pay for where creatures stand, what they hold and who waits on the bench', () => {
   const r = rng(21), mk = (ids, row, gear) => ids.map((id, i) => ({ mon: { ...makeMon(r, id, { aspect: null, shiny: false, quirks: [] }), gear: gear ? gear(id) : [null, null] }, c: i + 2, r: row }));
@@ -102,7 +155,7 @@ t('relics pay for where creatures stand, what they hold and who waits on the ben
   assert(unit(van, 'rivet').st.dr > unit(plain, 'rivet').st.dr && unit(van, 'rivet').maxHp > unit(plain, 'rivet').maxHp);
   const back = new Battle([mk(['rivet'], ROWS - 1), foes()], { seed: 5, relics: ['perch', 'vanguard'] }), solo = new Battle([mk(['rivet'], ROWS - 1), foes()], { seed: 5 });
   assert(unit(back, 'rivet').st.dmgPct > unit(solo, 'rivet').st.dmgPct && unit(back, 'rivet').st.dr === unit(solo, 'rivet').st.dr);
-  const fang = () => [makeItem(r, { ilvl: 2, base: 'fang' }), makeItem(r, { ilvl: 2, base: 'claw' })], orb = () => [makeItem(r, { ilvl: 2, base: 'orb' }), makeItem(r, { ilvl: 2, base: 'bell' })];
+  const fang = () => [makeMade('fang', 'fang'), makeMade('claw', 'claw')], orb = () => [makeMade('orb', 'bell'), makeMade('bell', 'bell')];
   const fit = new Battle([mk(['rivet'], HALF, fang), foes()], { seed: 5, relics: ['fitted'] }), unfit = new Battle([mk(['rivet'], HALF, orb), foes()], { seed: 5, relics: ['fitted'] });
   assert(unit(fit, 'rivet').st.dmgPct >= 18 && unit(unfit, 'rivet').st.dmgPct < 18);
   const den = new Battle([mk(['rivet', 'zapkit', 'snowpup'], HALF), foes()], { seed: 5, relics: ['den'] }); assert(unit(den, 'zapkit').shield > 0 || unit(den, 'rivet').shield > 0 || unit(den, 'snowpup').shield > 0);

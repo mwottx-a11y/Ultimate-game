@@ -3,7 +3,7 @@
 import { rng, mix32, clamp } from '../rng.js';
 import { COLS, ROWS, HALF, ELEMS, ALL_TRAITS, MAX_TRAITS } from '../data/core.js';
 import { SPECIES, SPECIES_IDS, getSpecies, anomaly, spName } from '../data/species.js';
-import { makeItem, sellValue, itemScore, itemFit, CHARMS, CATCH_BASE } from '../data/items.js';
+import { makeItem, sellValue, itemScore, itemFit, CHARMS, CATCH_BASE, GEAR, PARTS, COMMON_PARTS, RECIPES, recipeOf, makePart, makeMade, isPart, fuse, newUid, CLASS_JOB } from '../data/items.js';
 import { rollQuirks, RELICS, RELIC_IDS, QUIRKS } from '../data/relics.js';
 import { Battle, teamTraits, monTraits } from './battle.js';
 import { buildMap, BIOMES, T, walkable, MAP_W } from './zone.js';
@@ -12,15 +12,20 @@ export const TUNE = {
   hearts: 5, startGold: 4, startCharms: 5, benchCap: 8, zones: 5,
   // foes come in numbers close to your own: the fight is decided by who they are, what they hold and where they stand
   packN: [[1, 4], [4, 6], [6, 7], [7, 8], [8, 8]],
-  rivalN: [3, 5, 7, 8, 8], wardenN: [3, 5, 7, 8, 8],
+  rivalN: [3, 4, 6, 7, 7], wardenN: [3, 5, 6, 7, 8],
   // the chance of each rarity (Common .. Mythic), by land: in the wild, at the camp, and for your first partner
   odds: [[70, 25, 5, 0, 0], [45, 35, 17, 3, 0], [28, 32, 28, 10, 2], [18, 25, 32, 19, 6], [10, 18, 32, 28, 12], [5, 12, 28, 32, 23]],
   monPrice: [0, 3, 5, 8, 12, 18], itemPrice: [4, 7, 12, 20, 36, 60], reroll: 2, xpPrice: 5, xpBuy: 3, healPrice: 6,
   startRank: 2, rankNeed: [0, 0, 4, 10, 22, 36, 52, 70], maxRank: 8, maxTeam: 8,   // tamer level = creatures fielded, as in any auto-battler
-  foeStar2: [0.1, 0.5, 0.7, 0.62, 0.48, 0.4], foeStar3: [0, 0.03, 0.15, 0.32, 0.5, 0.6],
+  // Stars are earned three of a kind at a time and never found, so foes carry far fewer of them than they once did
+  foeStar2: [0.05, 0.22, 0.36, 0.46, 0.5, 0.5], foeStar3: [0, 0, 0.02, 0.05, 0.1, 0.16],
+  // The forge hands out components sparingly, and always from the same places: the last rival on the road, the warden,
+  // the leader of an alpha pack, the first chest of a land (a pick of three) and one for sale at camp. Wardens of every
+  // second land carry a Sigil.
+  forge: { partPrice: 8, cachePick: 3, sigilChest: 0.06, sigilEvery: 2, packPart: 0 },
   // A trim on foes' health and damage, by land. Most of the climb is in who the foes are (numbers, stars, rarity, held items);
   // this only evens out what is left, so that a team fielded without thought wins a wild fight about two times in three.
-  foeMul: { pack: [0.55, 0.92, 1.07, 1.2, 1.26], rival: [0.62, 0.96, 0.84, 0.9, 0.96], warden: [0.55, 1.5, 1.09, 1.08, 0.97] },
+  foeMul: { pack: [0.52, 0.89, 0.91, 0.89, 0.91], rival: [0.64, 1.1, 0.87, 0.85, 0.8], warden: [0.64, 0.78, 0.89, 0.85, 0.85] },
   packDanger: 0.1, rivalDanger: 0.04, wardenDanger: 0.12, // and within a zone: the farther east, the tougher
   deepMul: 0.14, ascMul: 0.05,
   aspect: 0.07, shiny: 0.015, anomalyShare: 0.14,
@@ -39,7 +44,7 @@ export function makeMon(r, sp, o = {}) {
 export function newRun({ seed, starter, meta = {}, asc = 0 }) {
   const M = id => meta[id] || 0, r = rng(seed);
   const run = {
-    v: 2, seed, asc, zi: 0, n: 0, hearts: TUNE.hearts + M('hearts'), maxHearts: TUNE.hearts + M('hearts'), gold: TUNE.startGold + 2 * M('purse'), rank: TUNE.startRank, xp: Math.min(TUNE.rankNeed[TUNE.startRank] - 1, M('mentor')),
+    v: 3, seed, asc, zi: 0, n: 0, hearts: TUNE.hearts + M('hearts'), maxHearts: TUNE.hearts + M('hearts'), gold: TUNE.startGold + 2 * M('purse'), rank: TUNE.startRank, xp: Math.min(TUNE.rankNeed[TUNE.startRank] - 1, M('mentor')),
     party: [], bag: [], charms: { twine: TUNE.startCharms + 2 * M('pouch'), silver: M('cellar'), star: 0 }, relics: [], meta: { voice: M('voice'), luck: M('luck'), bench: M('bench'), bank: M('bank') },
     order: ['meadow', ...r.shuffle(['ember', 'tundra', 'mesa']), 'hollow'], z: null, over: false, won: false,
     stats: { battles: 0, wins: 0, caught: 0, merges: 0, gold: 0, zones: 0, loot: 0, best: 0, newSpecies: 0 },
@@ -85,7 +90,7 @@ export function genZone(run) {
   ent('warden', map.gate.x, map.gate.y, { mons: null, danger: TUNE.wardenDanger });
   // side glades: shrine in one, chests in the others
   const sides = r.shuffle(map.side), nChest = Math.max(1, sides.length - 1) + (run.relics.includes('compass') ? 1 : 0);
-  sides.forEach((s, i) => { const p = spotIn(s, false); if (i === 0) ent('shrine', p.x, p.y, { boons: null }); else ent('chest', p.x, p.y, {}); });
+  sides.forEach((s, i) => { const p = spotIn(s, false); if (i === 0) ent('shrine', p.x, p.y, { boons: null }); else ent('chest', p.x, p.y, { cache: i === 1 }); });      // the forge: one chest in each land holds components
   for (let k = sides.length - 1; k < nChest; k++) { const p = spotIn(map.main[r.int(1, 3)], false); ent('chest', p.x, p.y, {}); }
   // rivals on the road between clearings (the first stretch is free)
   const names = r.shuffle(RIVAL_NAMES);
@@ -96,9 +101,10 @@ export function genZone(run) {
     const f = nP > 1 ? i / (nP - 1) : 0, n = Math.round(lo + (hi - lo) * f), alpha = !p.room?.main && r.chance(0.5) && zi_ > 0, mons = [], lead = speciesPool(run, r, zi(TUNE.odds, zi_), B);
     for (let k = 0; k < n + (alpha ? 1 : 0); k++) { const sp = k === 0 || r.chance(0.3) ? lead : speciesPool(run, r, zi(TUNE.odds, zi_), B); mons.push(makeMon(r, sp, { star: k === 0 && alpha ? Math.max(2, foeStar(run, r)) : zi_ === 0 ? 1 : foeStar(run, r), aspectP: alpha && k === 0 ? 0.6 : TUNE.aspect + 0.01 * zi_ })); }
     // wild creatures pick things up. What a pack holds it fights with, and the best of it may be the prize for beating them
-    const prize = r.chance(alpha ? 1 : 0.38); arm(run, r, mons, Math.min(mons.length, Math.max(prize ? 1 : 0, 2 * zi_ + (alpha ? 1 : 0))), { wild: true, min: alpha ? 2 : 0 });
+    const prize = r.chance(alpha ? 1 : GEAR.forge ? TUNE.forge.packPart : 0.38); arm(run, r, mons, Math.min(mons.length, Math.max(prize ? 1 : 0, 2 * zi_ + (alpha ? 1 : 0))), { wild: true, min: alpha ? 2 : 0, kind: 'pack', prize });
     ent('pack', p.x, p.y, { mons, alpha, prize, danger: TUNE.packDanger * f + (alpha ? 0.04 : 0), rad: p.rad, hx: p.x, hy: p.y });
   });
+  { const rv = z.ents.filter(e => e.kind === 'rival'); if (rv.length) rv.reduce((a, b) => (b.tier > a.tier ? b : a)).prize = true; }      // the forge: the last rival on the road carries the prize
   z.total = z.ents.filter(e => e.kind === 'pack' || e.kind === 'rival').length;
   return z;
 }
@@ -112,6 +118,7 @@ const WARDENS = {
   hollow: { name: 'The Maestro', boss: 'riftling', line: '"Every chorus ends. I am the silence after yours."' },
 };
 export const wardenOf = run => WARDENS[run.z.biome];
+export const wardenStar = z => (z === 0 ? 1 : 2);      // the warden's own creature. Nobody is handed three stars, wardens included: theirs is a two-star, and a boss besides
 
 // ---------- teams ----------
 // Tamer level N fields N creatures, eight at most. That is the whole rule.
@@ -120,7 +127,7 @@ export const benchCap = run => TUNE.benchCap + run.meta.bench;
 export const fielded = run => run.party.filter(m => m.slot);
 export const benched = run => run.party.filter(m => !m.slot);
 export const traitsOf = run => teamTraits(fielded(run), run.relics);
-export const monPower = m => { const sp = getSpecies(m.sp); return [0, 1, 1.25, 1.6, 2.1, 2.8][sp.cost] * [0, 1, 1.9, 3.5][m.star] * (1 + 0.06 * (m.gear || []).filter(Boolean).reduce((a, i) => a + itemScore(i), 0)); };
+export const monPower = m => { const sp = getSpecies(m.sp); return [0, 1, 1.25, 1.6, 2.1, 2.8][sp.cost] * [0, 1, 1.9, 4.4][m.star] * (1 + 0.06 * (m.gear || []).filter(Boolean).reduce((a, i) => a + itemScore(i), 0)); };
 
 // How a team spreads across its rows. Yours gathers in the middle (AUTO); foes may mass on a flank, split in two or string out,
 // and where they stand decides who meets whom.
@@ -161,10 +168,10 @@ export function foeTeam(run, e) {
       for (let k = 0; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const pool = themed.filter(id => SPECIES[id].cost <= cost && !mons.some(m => m.sp === id)); const sp = pool.length && r.chance(0.75) ? r.weighted(pool, id => SPECIES[id].cost) : speciesPool(run, r, odds, B); mons.push(makeMon(r, sp, { star: foeStar(run, r), aspectP: 0.05, shiny: false })); }
     } else {
       const W = wardenOf(run), n = zi(TUNE.wardenN, z), el = getSpecies(W.boss).elem, pool = SPECIES_IDS.filter(id => B.elems.includes(SPECIES[id].elem) && id !== W.boss);
-      mons.push(makeMon(r, W.boss, { star: z >= 4 ? 3 : 2, aspect: z >= 2 ? r.pick(B.elems.filter(x => x !== el).concat(z >= 4 ? ['fire'] : [])) : null, shiny: false, quirks: ['hardy'] })); mons[0].boss = true;
-      for (let k = 1; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const p = pool.filter(id => SPECIES[id].cost <= Math.max(2, cost) && !mons.some(m => m.sp === id)); mons.push(makeMon(r, p.length ? r.weighted(p, id => SPECIES[id].cost) : speciesPool(run, r, odds, B), { star: Math.max(z >= 2 ? 2 : 1, foeStar(run, r) - (z < 3 ? 1 : 0)), aspectP: 0.1, shiny: false })); }
+      mons.push(makeMon(r, W.boss, { star: wardenStar(z), aspect: z >= 2 ? r.pick(B.elems.filter(x => x !== el).concat(z >= 4 ? ['fire'] : [])) : null, shiny: false, quirks: ['hardy'] })); mons[0].boss = true;
+      for (let k = 1; k < n; k++) { const cost = r.weighted([1, 2, 3, 4, 5], c => odds[c - 1]); const p = pool.filter(id => SPECIES[id].cost <= Math.max(2, cost) && !mons.some(m => m.sp === id)); mons.push(makeMon(r, p.length ? r.weighted(p, id => SPECIES[id].cost) : speciesPool(run, r, odds, B), { star: foeStar(run, r), aspectP: 0.1, shiny: false })); }
     }
-    arm(run, r, mons, e.kind === 'warden' ? 3 * z + 2 : 3 * z + 1);
+    arm(run, r, mons, e.kind === 'warden' ? 3 * z + 2 : 3 * z + 1, { kind: e.kind, prize: e.kind === 'warden' || !!e.prize });
     e.mons = mons;
   }
   return formation(e.mons, [HALF - 1, HALF - 2, HALF - 3], shape).map(p => ({ ...p, boss: !!p.mon.boss }));
@@ -173,12 +180,24 @@ export function foeTeam(run, e) {
 const SUITS = { bulwark: ['hide', 'shell', 'talisman'], striker: ['fang', 'collar', 'hide'], stalker: ['fang', 'eye', 'claw'], seer: ['orb', 'bell'], ranger: ['claw', 'fang', 'eye'], mender: ['orb', 'bell', 'seed'] };
 function arm(run, r, mons, n, o = {}) {
   const order = mons.slice().sort((a, b) => monPower(b) - monPower(a));
+  if (GEAR.forge) return armForge(run, r, order, o);
   for (let k = 0; k < n; k++) {
     const m = order[o.wild ? k : k >> 1]; if (!m) break;         // tamers stack their best; wild packs hold one each
     m.gear[o.wild ? 0 : k & 1] = makeItem(r, { ilvl: lootLevel(run.zi) + (k === 0 && o.min ? 1 : 0), depth: run.zi, luck: lootLuck(run) + (o.wild ? 0 : 0.5), min: k === 0 ? o.min ?? 1 : o.wild ? 0 : 1, base: o.wild ? null : r.pick(SUITS[getSpecies(m.sp).cls]) });
   }
 }
-export const prizeOf = e => { let best = null; for (const m of e.mons || []) for (const it of m.gear || []) if (it && (!best || it.rar > best.rar)) best = it; return best; };
+// The forge: tamers hold finished items that suit their holders, one more with each land, stacked on their best; wild
+// creatures hold the odd loose component. The prize, when there is one, is a loose component in plain sight.
+function armForge(run, r, order, o) {
+  const z = run.zi, made = o.kind === 'warden' ? z + 1 : o.kind === 'rival' ? z : 0, loose = o.kind === 'pack' ? Math.min(order.length - 1, z) : 0;
+  const forJob = cls => Object.values(RECIPES).filter(R => R.job === CLASS_JOB[cls] && R.pow !== 'midas');
+  for (let k = 0; k < made; k++) { const m = order[k >> 1]; if (!m) break; const R = r.pick(forJob(getSpecies(m.sp).cls)); m.gear[k & 1] = makeMade(R.a, R.b); }
+  const free = order.filter(m => m.gear.includes(null) && !m.gear.some(isPart)), part = m => r.pick(COMMON_PARTS.filter(id => PARTS[id].job === CLASS_JOB[getSpecies(m.sp).cls]));
+  if (o.prize && free.length) { const m = free.shift(), it = makePart(o.kind === 'pack' ? r.pick(COMMON_PARTS) : part(m)); it.prize = true; m.gear[m.gear.indexOf(null)] = it; }
+  for (let k = 0; k < loose && free.length; k++) { const m = free.shift(); m.gear[m.gear.indexOf(null)] = makePart(part(m)); }
+}
+const forgePrize = e => { for (const m of e.mons || []) for (const it of m.gear || []) if (it && it.prize) return it; return null; };
+export const prizeOf = e => { if (GEAR.forge) return e.prize === false ? null : forgePrize(e); let best = null; for (const m of e.mons || []) for (const it of m.gear || []) if (it && (!best || it.rar > best.rar)) best = it; return best; };
 // What a tamer should know before placing: the handful of things this foe will do that depend on where you stand.
 export function intel(foes) {
   const mons = foes.map(f => f.mon), sps = mons.map(m => getSpecies(m.sp)), tr = teamTraits(mons, []), out = [], seen = new Set();
@@ -220,6 +239,9 @@ export function makeBattle(run, e) {
 export const interestOf = run => Math.min(3 + (run.relics.includes('piggy') ? 2 : 0) + run.meta.bank, Math.floor(run.gold / 10));
 export function tamerXp(run, v) { let up = 0; if (run.rank >= TUNE.maxRank) return 0; run.xp += v; while (run.rank < TUNE.maxRank && run.xp >= TUNE.rankNeed[run.rank]) { run.xp -= TUNE.rankNeed[run.rank]; run.rank++; up++; } if (run.rank >= TUNE.maxRank) run.xp = 0; return up; }
 export const lootLuck = run => 0.25 * run.meta.luck + (run.relics.includes('clover') ? 1.2 : 0);
+// the forge's drop: one of the six components, each as likely as the next
+export function rollPart(run, r, id) { run.stats.loot++; return makePart(id || r.pick(COMMON_PARTS)); }
+const won = (run, it) => { const c = { ...it, uid: newUid() }; delete c.prize; run.stats.loot++; if (!GEAR.forge) run.stats.best = Math.max(run.stats.best, c.rar); return c; };
 export function rollLoot(run, r, o = {}) { const it = makeItem(r, { ilvl: lootLevel(run.zi) + (o.plus || 0), depth: run.zi, luck: lootLuck(run), min: o.min || 0, rar: o.rar }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, it.rar); return it; }
 
 export function afterBattle(run, e, sum) {
@@ -232,9 +254,14 @@ export function afterBattle(run, e, sum) {
   res.gold = (boss ? 10 : rival ? 5 : 2 + (e.alpha ? 2 : 0)) + sum.gold + ((boss || rival) && run.relics.includes('bounty') ? 2 : 0);
   run.gold += res.gold + res.interest; run.stats.gold += res.gold + res.interest;
   res.xp = (boss ? 5 : rival ? 3 : 2) + (run.relics.includes('scholar') ? 1 : 0); res.rankUp = tamerXp(run, res.xp);
-  if (boss) { const prize = prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; } res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.owed = res.relics; run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
-  else if (rival) { const prize = prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, prize.rar); } else res.loot.push(rollLoot(run, r, { min: 1 })); if (r.chance(0.5)) { run.charms.twine++; res.charms = 1; } }
-  else { const prize = e.prize && prizeOf(e); if (prize) { res.loot.push({ ...prize }); run.stats.loot++; run.stats.best = Math.max(run.stats.best, prize.rar); } else if (e.prize === undefined && r.chance(e.alpha ? 1 : 0.38)) res.loot.push(rollLoot(run, r, { min: e.alpha ? 2 : 0 })); const seen = new Set(); for (const m of e.mons) { const k = m.sp + m.star + (m.aspect || '') + (m.shiny ? 's' : ''); if (!seen.has(k)) { seen.add(k); res.catchables.push(m); } } }
+  if (boss) { const prize = prizeOf(e); if (prize) res.loot.push(won(run, prize)); if (!GEAR.forge) res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); else if ((run.zi + 1) % TUNE.forge.sigilEvery === 0) res.loot.push(rollPart(run, r, 'sigil')); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.owed = res.relics; run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
+  else if (rival) { const prize = prizeOf(e); if (prize) res.loot.push(won(run, prize)); else if (!GEAR.forge) res.loot.push(rollLoot(run, r, { min: 1 })); if (r.chance(0.5)) { run.charms.twine++; res.charms = 1; } }
+  else {
+    const prize = e.prize && prizeOf(e); if (prize) res.loot.push(won(run, prize)); else if (!GEAR.forge && e.prize === undefined && r.chance(e.alpha ? 1 : 0.38)) res.loot.push(rollLoot(run, r, { min: e.alpha ? 2 : 0 }));
+    // Whoever stays behind can be befriended, but only ever as it was born: a wild two-star joins you with one star and
+    // nothing in its paws. Stars are earned three of a kind at a time.
+    const seen = new Set(); for (const m of e.mons) { const k = m.sp + (m.aspect || '') + (m.shiny ? 's' : ''); if (!seen.has(k)) { seen.add(k); res.catchables.push({ ...m, star: 1, gear: [null, null], boss: undefined }); } }
+  }
   for (const it of res.loot) run.bag.push(it);
   // those who stayed behind: kept on the run until the befriending is settled, so it survives the game being closed
   run.wild = res.catchables.length ? { cands: res.catchables.slice(0, 8).map(mon => ({ mon, tries: 0, gone: false, got: false })), left: run.relics.includes('duet') ? 2 : 1 } : null;
@@ -245,7 +272,7 @@ export function takeRelic(run, id) { run.owed = null; run.relics.push(id); if (i
 // ---------- befriending and merging ----------
 export function catchChance(run, mon, charmId, tries = 0) {
   const sp = getSpecies(mon.sp), ch = CHARMS.find(c => c.id === charmId);
-  return clamp(CATCH_BASE[sp.cost] - 0.14 * (mon.star - 1) + ch.bonus + 0.05 * run.meta.voice + (run.relics.includes('whistle') ? 0.2 : 0) + 0.15 * tries, 0.05, 1);
+  return clamp(CATCH_BASE[sp.cost] + ch.bonus + 0.05 * run.meta.voice + (run.relics.includes('whistle') ? 0.2 : 0) + 0.15 * tries, 0.05, 1);
 }
 export const partyFull = run => run.party.length >= teamCap(run) + benchCap(run);
 // would adding this creature complete a merge (and so free two places)?
@@ -255,8 +282,8 @@ export function tryCatch(run, mon, charmId, tries = 0) {
   run.charms[charmId]--;
   const ok = R(run)() < catchChance(run, mon, charmId, tries);
   if (!ok) return { ok };
-  const m = { ...mon, uid: muid(), gear: [null, null], slot: null, boss: undefined }; delete m.boss;
-  if (run.relics.includes('nursery')) m.gear[0] = rollLoot(run, R(run), {});      // a keepsake from the nursery
+  const m = { ...mon, uid: muid(), star: 1, gear: [null, null], slot: null }; delete m.boss;
+  if (run.relics.includes('nursery')) { if (!GEAR.forge) m.gear[0] = rollLoot(run, R(run), {}); else if (!run.z.nursed) { run.z.nursed = true; m.gear[0] = rollPart(run, R(run)); } }      // a keepsake from the nursery
   run.stats.caught++;
   return { ok, mon: m, merges: addMon(run, m) };
 }
@@ -270,7 +297,7 @@ export function addMon(run, m) {
       const three = groups[k].sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) ).slice(0, 3), keep = three[0];
       keep.star++; keep.aspect = keep.aspect || three[1].aspect || three[2].aspect; keep.shiny = three.some(x => x.shiny);
       const qs = [...new Set(three.flatMap(x => x.quirks))]; keep.quirks = [...new Set([...keep.quirks, ...qs.filter(q => QUIRKS[q].rare)])].slice(0, 2); if (keep.quirks.length < 2 && qs.length > keep.quirks.length && keep.star === 3) keep.quirks.push(qs.find(q => !keep.quirks.includes(q)));
-      for (const x of three.slice(1)) { for (const it of x.gear) if (it) { const fi = keep.gear.indexOf(null); if (fi >= 0) keep.gear[fi] = it; else run.bag.push(it); } run.party.splice(run.party.indexOf(x), 1); }
+      for (const x of three.slice(1)) { for (const it of x.gear) if (it) { const fi = keep.gear.indexOf(null); if (fi >= 0 && !(isPart(it) && keep.gear.some(isPart))) keep.gear[fi] = it; else run.bag.push(it); } run.party.splice(run.party.indexOf(x), 1); }      // (two loose components are never left on one creature: that would forge them unasked)
       merges.push({ uid: keep.uid, sp: keep.sp, star: keep.star }); hooks.caught(keep.sp, keep.star); run.stats.merges++; again = true; break;
     }
   }
@@ -280,15 +307,25 @@ export function release(run, uid) { const i = run.party.findIndex(m => m.uid ===
 export const monValue = m => Math.max(1, Math.floor(TUNE.monPrice[getSpecies(m.sp).cost] * [0, 1, 3, 9][m.star] * 0.6));
 
 // ---------- gear ----------
+// The forge's one rule: a creature never holds two loose components. Hand it a second and the two become the item
+// they make, for good. fuseOn says which one it would meet (the UI shows the result before anything is done).
+export const fuseOn = (m, it) => (isPart(it) ? m.gear.find(isPart) || null : null);
 export function equip(run, monUid, itemUid, slot) {
   const m = run.party.find(x => x.uid === monUid), i = run.bag.findIndex(x => x.uid === itemUid); if (!m || i < 0) return false;
+  const lone = fuseOn(m, run.bag[i]); if (lone) { m.gear[m.gear.indexOf(lone)] = fuse(lone, run.bag[i]); run.bag.splice(i, 1); run.stats.forged = (run.stats.forged || 0) + 1; return true; }
   if (slot == null) { slot = m.gear.indexOf(null); if (slot < 0) slot = 0; }
   const old = m.gear[slot]; m.gear[slot] = run.bag[i]; run.bag.splice(i, 1); if (old) run.bag.push(old); return true;
 }
 export function unequip(run, monUid, slot) { const m = run.party.find(x => x.uid === monUid); if (!m || !m.gear[slot]) return; run.bag.push(m.gear[slot]); m.gear[slot] = null; }
+// forge two loose components straight from the bag
+export function combine(run, uidA, uidB) {
+  const a = run.bag.find(x => x.uid === uidA), b = run.bag.find(x => x.uid === uidB); if (!isPart(a) || !isPart(b) || a === b) return null;
+  const it = fuse(a, b); run.bag = run.bag.filter(x => x !== a && x !== b); run.bag.push(it); run.stats.forged = (run.stats.forged || 0) + 1; return it;
+}
 export function sellItem(run, itemUid) { const i = run.bag.findIndex(x => x.uid === itemUid); if (i < 0) return 0; const v = sellValue(run.bag[i]); run.bag.splice(i, 1); run.gold += v; return v; }
 // hand every creature on the field the best gear in the bag (the bot, and the EQUIP BEST button)
 export function autoEquip(run) {
+  if (GEAR.forge) return handOut(run);
   const all = [...run.bag]; for (const m of run.party) for (let s = 0; s < 2; s++) if (m.gear[s]) { all.push(m.gear[s]); m.gear[s] = null; }
   const order = run.party.slice().sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || monPower(b) - monPower(a));
   // the strongest choose first, and each takes what suits its class best
@@ -296,20 +333,46 @@ export function autoEquip(run) {
   run.bag = all;
 }
 
+// The forge's EQUIP BEST. It never forges and never takes anything out of the paws of a creature on the board: it clears
+// the bench, then fills empty paws from the bag, finished items first, each going to whoever makes the most of it.
+function handOut(run) {
+  for (const m of run.party) if (!m.slot) for (let s = 0; s < 2; s++) if (m.gear[s]) { run.bag.push(m.gear[s]); m.gear[s] = null; }
+  const order = fielded(run).sort((a, b) => monPower(b) - monPower(a));
+  for (const made of [true, false]) for (let pass = 0; pass < 2; pass++) for (const m of order) {
+    const s = m.gear.indexOf(null); if (s < 0) continue; const cls = getSpecies(m.sp).cls, lone = m.gear.some(isPart);
+    let bi = -1, bv = 0; run.bag.forEach((it, i) => { if (isPart(it) ? made || lone || !Object.keys(it.st).length : !made) return; const v = itemFit(it, cls); if (v > bv) { bv = v; bi = i; } });
+    if (bi >= 0) m.gear[s] = run.bag.splice(bi, 1)[0];
+  }
+}
+// What a tamer who knows the recipes does with a bag of components (the bots; the game leaves forging to the player):
+// the strongest on the board are served first, each forging the item of its own trade that the bag allows.
+export function autoForge(run) {
+  const order = fielded(run).sort((a, b) => monPower(b) - monPower(a)), parts = () => run.bag.filter(isPart);
+  for (const m of order) for (let guard = 0; guard < 2; guard++) {
+    const cls = getSpecies(m.sp).cls, lone = m.gear.find(isPart), P = parts(), room = monTraits(m).length < MAX_TRAITS;
+    const worth = (a, b) => { const R = recipeOf(a.part, b.part); return R.pow && R.pow.startsWith('em_') && !room ? 0 : itemFit(fuse(a, b), cls); };
+    if (lone) { let best = null, bv = 0; for (const p of P) { const v = worth(lone, p); if (v > bv) { bv = v; best = p; } } if (best) equip(run, m.uid, best.uid); else break; }
+    else if (m.gear.includes(null) && P.length >= 2) { let best = null, bv = 0; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const v = worth(P[i], P[j]); if (v > bv) { bv = v; best = [P[i], P[j]]; } } if (!best) break; equip(run, m.uid, best[0].uid); equip(run, m.uid, best[1].uid); }
+    else break;
+  }
+  handOut(run);
+}
+
 // ---------- camp ----------
 export function rollShop(run) {
   const r = R(run), odds = oddsOf(run), base = lootLevel(run.zi);
   const mons = []; for (let k = 0; k < 4; k++) mons.push(makeMon(r, speciesPool(run, r, odds, null), { aspectP: 0.05 }));
-  const items = []; for (let k = 0; k < 3; k++) items.push(makeItem(r, { ilvl: base + 1, depth: run.zi, luck: lootLuck(run) + 0.6, min: k === 0 ? 1 : 0 }));
-  run.z.shop = { mons, items, healed: run.z.shop ? run.z.shop.healed : false };
+  const items = [], was = run.z.shop || {}; if (!GEAR.forge) for (let k = 0; k < 3; k++) items.push(makeItem(r, { ilvl: base + 1, depth: run.zi, luck: lootLuck(run) + 0.6, min: k === 0 ? 1 : 0 })); else if (!was.sold) items.push(makePart(r.pick(COMMON_PARTS)));      // the forge: one component a land, whatever is rerolled
+  run.z.shop = { mons, items, healed: !!was.healed, sold: !!was.sold };
   for (const m of mons) hooks.seen(m.sp, m.star);
   return run.z.shop;
 }
 export const monPrice = m => TUNE.monPrice[getSpecies(m.sp).cost] * (m.shiny ? 2 : 1) + (m.aspect ? 2 : 0);
+export const itemPrice = it => (it.kind ? TUNE.forge.partPrice : TUNE.itemPrice[it.rar]);
 export const rerollPrice = run => (run.relics.includes('thrift') ? 1 : TUNE.reroll);
 export const shop = {
   mon(run, i) { const s = run.z.shop, m = s.mons[i]; if (!m || run.gold < monPrice(m) || (partyFull(run) && !wouldMerge(run, m))) return null; run.gold -= monPrice(m); s.mons[i] = null; return addMon(run, m); },
-  item(run, i) { const s = run.z.shop, it = s.items[i]; if (!it || run.gold < TUNE.itemPrice[it.rar]) return false; run.gold -= TUNE.itemPrice[it.rar]; s.items[i] = null; run.bag.push(it); return true; },
+  item(run, i) { const s = run.z.shop, it = s.items[i]; if (!it || run.gold < itemPrice(it)) return false; run.gold -= itemPrice(it); s.items[i] = null; if (it.kind) { s.sold = true; run.stats.loot++; } run.bag.push(it); return true; },
   charm(run, id) { const c = CHARMS.find(x => x.id === id); if (run.gold < c.price) return false; run.gold -= c.price; run.charms[id]++; return true; },
   xp(run) { if (run.gold < TUNE.xpPrice || run.rank >= TUNE.maxRank) return -1; run.gold -= TUNE.xpPrice; return tamerXp(run, TUNE.xpBuy); },
   heal(run) { if (run.gold < TUNE.healPrice || run.hearts >= run.maxHearts) return false; run.gold -= TUNE.healPrice; run.hearts++; return true; },
@@ -319,16 +382,23 @@ export const shop = {
 // ---------- chests and shrines ----------
 export function openChest(run, e) {
   const r = R(run); e.done = true;
-  const res = { gold: r.int(3, 6) + run.zi, loot: [rollLoot(run, r, { min: 1, plus: 1 })], charms: r.int(1, 2), silver: r.chance(0.35) ? 1 : 0 };
-  if (r.chance(0.3)) res.loot.push(rollLoot(run, r, {}));
+  const res = { gold: r.int(3, 6) + run.zi, loot: GEAR.forge ? [] : [rollLoot(run, r, { min: 1, plus: 1 })], charms: r.int(1, 2), silver: r.chance(0.35) ? 1 : 0 };
+  if (!GEAR.forge) { if (r.chance(0.3)) res.loot.push(rollLoot(run, r, {})); }
+  else if (e.cache) {
+    // the forge: a pick of components, all different. Kept on the run until one is taken, so closing the game loses nothing
+    const ids = r.shuffle(COMMON_PARTS.slice()).slice(0, TUNE.forge.cachePick + (run.relics.includes('clover') ? 2 : 0));
+    if (r.chance(TUNE.forge.sigilChest + 0.03 * run.meta.luck)) ids[0] = 'sigil';
+    res.choice = run.choice = ids.map(id => makePart(id));
+  }
   run.gold += res.gold; run.stats.gold += res.gold; run.charms.twine += res.charms; run.charms.silver += res.silver; for (const it of res.loot) run.bag.push(it);
   return res;
 }
+export function takeChoice(run, i) { const it = run.choice && run.choice[i]; run.choice = null; if (!it) return null; run.stats.loot++; run.bag.push(it); return it; }
 export const BOONS = {
   relic: { name: 'Old Relic', d: 'Take the relic resting on the altar.', icon: 'r_note' },
   splice: { name: 'Splice', d: 'One creature with room for another trait takes on a second element, for good.', pick: m => !m.aspect && monTraits(m).length < MAX_TRAITS, icon: 'b_splice' },
-  evolve: { name: 'Spring of Growth', d: 'A one-star creature evolves on the spot.', pick: m => m.star === 1, icon: 'b_evolve' },
-  pact: { name: 'Blood Pact', d: 'Lose a heart. Gain a legendary.', can: run => run.hearts > 1, icon: 'b_pact' },
+  evolve: { name: 'Spring of Growth', d: 'A one-star creature gains a star on the spot.', pick: m => m.star === 1, icon: 'b_evolve' },
+  pact: { name: 'Blood Pact', get d() { return GEAR.forge ? 'Lose a heart. Gain a Sigil: forged with any component, it makes a crest.' : 'Lose a heart. Gain a legendary.'; }, can: run => run.hearts > 1, icon: 'b_pact' },
   vigor: { name: 'Wellspring', d: '+1 max heart, and all hearts restored.', icon: 'r_heart' },
   train: { name: 'Old Master', d: 'Gain 8 tamer XP: a bigger team, sooner.', can: run => run.rank < TUNE.maxRank, icon: 'b_train' },
   hoard: { name: 'Buried Hoard', d: 'Gain 14 gold.', icon: 'coin' },
@@ -345,7 +415,7 @@ export function takeBoon(run, e, boon, monUid) {
     case 'relic': takeRelic(run, boon.relic); break;
     case 'splice': if (!m) return null; m.aspect = boon.elem === getSpecies(m.sp).elem ? r.pick(ELEMS.filter(x => x !== boon.elem)) : boon.elem; break;
     case 'evolve': if (!m || m.star !== 1) return null; m.star = 2; hooks.caught(m.sp, 2); res.merges = addMonCheck(run); break;
-    case 'pact': run.hearts--; res.item = rollLoot(run, r, { rar: 4, plus: 2 }); run.bag.push(res.item); break;
+    case 'pact': run.hearts--; res.item = GEAR.forge ? rollPart(run, r, 'sigil') : rollLoot(run, r, { rar: 4, plus: 2 }); run.bag.push(res.item); break;
     case 'vigor': run.maxHearts++; run.hearts = run.maxHearts; break;
     case 'train': res.rankUp = tamerXp(run, 8); break;
     case 'hoard': run.gold += 14; run.stats.gold += 14; break;

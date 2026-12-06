@@ -1,4 +1,4 @@
-// The bestiary. Thirty hand-made lines of three forms each, plus anomalies: species generated from a seed,
+// The bestiary. Thirty hand-made creatures, plus anomalies: species generated from a seed,
 // different in every expedition. A species is { id, names[3], elem, cls, cost, plan, col[3], look, ab, tribe, feral, traits }.
 // `cls` is always the stat block; it is only a trait when the creature is not feral.
 import { rng, hashStr, mix32 } from '../rng.js';
@@ -105,7 +105,9 @@ export function anomaly(seed, o = {}) {
 }
 export const isAnomalyId = id => typeof id === 'string' && id[0] === 'x' && id.length === 9;
 export const getSpecies = id => SPECIES[id] || (isAnomalyId(id) ? anomaly(parseInt(id.slice(1), 16)) : null);
-export const spName = (sp, star) => sp.names[Math.max(0, Math.min(2, star - 1))];
+// A creature keeps its name whatever its stars: two and three stars are the same creature grown, not a new one.
+// (names[1] and names[2] are what its later forms were called when creatures evolved; they are unused, and kept.)
+export const spName = sp => sp.names[0];
 
 // What an ability does, in a sentence. v scales the numbers shown (star, level and Power are applied by the caller).
 export function abilityText(ab, v = 1) {

@@ -1,16 +1,16 @@
 // The overworld: walk a zone, meet what lives there. All rules are in sim/run.js; this is the walking and the windows.
 import Phaser from 'phaser';
 import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss } from './kit.js';
-import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relicCard, oddsRow, WIDE } from './panels.js';
+import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relicCard, oddsRow, choiceSheet, WIDE } from './panels.js';
 import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle, relicPick } from './common.js';
 import { optionsSheet } from './title.js';
 import { befriendSheet } from './battle.js';
-import { mapOf, wardenOf, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf, oddsOf, prizeOf, foeMul } from '../sim/run.js';
+import { mapOf, wardenOf, wardenStar, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf, oddsOf, prizeOf, foeMul, itemPrice } from '../sim/run.js';
 import { teamTraits } from '../sim/battle.js';
 import { T, walkable, findPath, BIOMES } from '../sim/zone.js';
 import { getSpecies } from '../data/species.js';
 import { ELEM, TRAITS, RARITY_NAME, RARITY_CSS } from '../data/core.js';
-import { CHARMS } from '../data/items.js';
+import { CHARMS, GEAR } from '../data/items.js';
 import { RELICS } from '../data/relics.js';
 
 const SPEED = 4.8, RANGE = { pack: 0.95, rival: 2.3, chest: 1.0, shrine: 1.25, camp: 1.3, warden: 1.5 };
@@ -38,15 +38,15 @@ export class WorldScene extends Phaser.Scene {
     else if (data.retreat) toast(this, 'You fall back to camp', C.red);
     else if (data.rankUp) toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan);
     // the warden has fallen: say so, and offer the way on at once (the gate also answers a tap, or the button)
-    const owedWild = () => { if (run.wild) befriendSheet(this, run, () => this.build()); else this.hud(); };
-    if (run.owed && run.owed.length && !run.over) this.time.delayedCall(350, () => relicPick(this, run, run.owed, owedWild)); else if (run.wild && !run.over) this.time.delayedCall(350, owedWild);      // the game was closed before the warden's relic was taken
+    const owedWild = () => { if (run.wild) befriendSheet(this, run, () => this.build()); else if (run.choice) choiceSheet(this, run, () => { this.hud(); keep(run); }); else this.hud(); };
+    if (run.owed && run.owed.length && !run.over) this.time.delayedCall(350, () => relicPick(this, run, run.owed, owedWild)); else if ((run.wild || run.choice) && !run.over) this.time.delayedCall(350, owedWild);      // the game was closed before the warden's relic was taken
     else if (data.cleared && !run.over) this.time.delayedCall(450, () => { const g = this.views.find(v => v.kind === 'warden'); if (g && !this.modals) this.portal(g); });
     if (run.over) this.time.delayedCall(300, () => endRun(this, run));
   }
   view(e) {
     const v = { e, id: e.id, kind: e.kind, x: e.x, y: e.y, dx: e.x, dy: e.y, done: e.done, flip: 1, near: false, alert: false, still: true, look: e.look || 0, alpha: !!e.alpha, wait: Math.random() * 2, tx: e.x, ty: e.y, cool: false };
     if (e.kind === 'pack') { const ms = e.mons.slice().sort((a, b) => monPower(b) - monPower(a)); v.frame = G.atlas.mon(ms[0]); v.frame2 = ms[1] ? G.atlas.mon(ms[1]) : null; v.elem = getSpecies(ms[0].sp).elem; v.shiny = e.mons.some(m => m.shiny); }
-    if (e.kind === 'warden') v.frame = G.atlas.monSp(wardenOf(this.run).boss, this.run.zi >= 4 ? 3 : 2);
+    if (e.kind === 'warden') v.frame = G.atlas.monSp(wardenOf(this.run).boss, wardenStar(this.run.zi));
     return v;
   }
   dist(v) { return Math.hypot(v.dx - this.px, v.dy - this.py); }
@@ -192,11 +192,12 @@ export class WorldScene extends Phaser.Scene {
   toBattle(e) { this.savePos(); keep(this.run); G.world.flash(0xffffff, 0.7); this.scene.start('battle', { id: e.id }); }
   chest(v) {
     const run = this.run, res = openChest(run, v.e); G.audio.sfx('chest'); G.world.burst(v.dx, v.dy, 0xffcd75, 24, { spd: 3, up: 3 }); G.world.haptic(20);
-    const s = sheet(this, 'TREASURE', { h: 150 + res.loot.length * 34, onClose: () => { this.hud(); keep(run); } });
+    const s = sheet(this, 'TREASURE', { h: 150 + res.loot.length * 34, modal: !!res.choice, onClose: () => { this.hud(); keep(run); } });
     const bits = [`+${res.gold} gold`, `+${res.charms} Twine Charm${res.charms > 1 ? 's' : ''}`]; if (res.silver) bits.push('+1 Silver Charm');
     txt(this, s.c, s.cx, s.y + 12, bits.join('  ·  '), 12, C.gold, 0.5, 0.5, { wrap: s.w - 8 });
     res.loot.forEach((it, i) => itemRow(this, s.c, s.x, s.y + 36 + i * 34, s.w, it, () => itemCard(this, it)));
-    btn(this, s.c, s.cx, s.y + s.h - 20, 140, 34, 'TAKE IT ALL', () => s.close(), { fill: 0x2a4a30, border: 0xa7f070, sfx: 'coin' });
+    if (res.choice) txt(this, s.c, s.cx, s.y + 44, 'And under the lid, components: you may take one.', 11, C.text, 0.5, 0.5);
+    btn(this, s.c, s.cx, s.y + s.h - 20, 140, 34, res.choice ? 'LOOK' : 'TAKE IT ALL', () => { s.close(); if (run.choice) choiceSheet(this, run, () => { this.hud(); keep(run); }); }, { fill: 0x2a4a30, border: 0xa7f070, sfx: 'coin' });
     this.hud();
   }
   shrine(v) {
@@ -225,14 +226,15 @@ export class WorldScene extends Phaser.Scene {
       if (!mn) { const g = this.add.graphics(); box(g, x - 26, y - 26, 52, 52, 0x141226, 0x2a2844); c.add(g); txt(this, c, x, y, 'sold', 10, '#3a3658'); return; }
       const own = run.party.filter(p => p.sp === mn.sp && p.star === mn.star).length, t = monTile(this, c, x, y, mn, 52, { border: own >= 2 ? 0xffd24d : undefined }); tap(this, t, 52, 52, () => monCard(this, mn));
       txt(this, c, x, y + 33, monName(mn).slice(0, 12), 10, C.text);
-      if (own) txt(this, c, x, y - 32, own >= 2 ? 'EVOLVES!' : 'have 1', 9, own >= 2 ? C.gold : C.dim, 0.5, 0.5, { bold: own >= 2 });
+      if (own) txt(this, c, x, y - 32, own >= 2 ? 'STAR UP!' : 'have 1', 9, own >= 2 ? C.gold : C.dim, 0.5, 0.5, { bold: own >= 2 });
       btn(this, c, x, y + 52, 62, 24, `${monPrice(mn)}g`, () => {
         if (partyFull(run) && !wouldMerge(run, mn)) { G.audio.sfx('deny'); toast(this, 'No room: release a creature first', C.red); return; }
         const mg = shop.mon(run, i); if (!mg) { G.audio.sfx('deny'); return; } redo(); if (mg.length) celebrate(this, run, mg);
       }, { size: 13, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', icon: 'coin', iconScale: 1, iconTint: 0xffcd75 }).setDisabled(run.gold < monPrice(mn));
     });
     let y = s.y + 122;
-    sh.items.forEach((it, i) => { if (it) itemRow(this, c, L.x, y + i * 32, L.w, it, () => itemCard(this, it, [{ label: `BUY ${TUNE.itemPrice[it.rar]}g`, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', cb: () => { if (!shop.item(run, i)) { G.audio.sfx('deny'); toast(this, 'Not enough gold', C.red); } redo(); } }]), { right: TUNE.itemPrice[it.rar] + 'g' }); else { const g = this.add.graphics(); box(g, L.x, y + i * 32, L.w, 30, 0x141226, 0x2a2844); c.add(g); txt(this, c, L.cx, y + i * 32 + 15, 'sold', 10, '#3a3658'); } });
+    sh.items.forEach((it, i) => { if (it) itemRow(this, c, L.x, y + i * 32, L.w, it, () => itemCard(this, it, [{ label: `BUY ${itemPrice(it)}g`, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', cb: () => { if (!shop.item(run, i)) { G.audio.sfx('deny'); toast(this, 'Not enough gold', C.red); } redo(); } }]), { right: itemPrice(it) + 'g' }); else { const g = this.add.graphics(); box(g, L.x, y + i * 32, L.w, 30, 0x141226, 0x2a2844); c.add(g); txt(this, c, L.cx, y + i * 32 + 15, 'sold', 10, '#3a3658'); } });
+    if (GEAR.forge) txt(this, c, L.x + 2, y + 44, sh.sold ? 'The camp sells one component in each land, and you have bought it.' : 'The camp sells one component in each land. New stock changes which one.', 9, C.dim, 0, 0.5, { wrap: L.w - 4 });
     // right: supplies and training
     y = s.y + 44;
     const cell = (i, label, sub, price, icon, tint, cb, off) => { const top = i < 3, bw = top ? (R.w - 16) / 3 : (R.w - 8) / 2, x = R.x + bw / 2 + (top ? i : i - 3) * (bw + 8), yy = y + (top ? 0 : 78); const b = btn(this, c, x, yy, bw, 38, `${price}g`, () => { if (cb() === false || cb.failed) G.audio.sfx('deny'); redo(); }, { size: 13, icon, iconScale: 2, iconTint: tint, fill: 0x2a2650, sfx: 'buy' }); b.setDisabled(off || run.gold < price); txt(this, c, x, yy + 27, label, 10, C.text); if (sub) txt(this, c, x, yy - 26, sub, 9, C.dim); };

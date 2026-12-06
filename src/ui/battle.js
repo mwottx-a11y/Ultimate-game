@@ -7,7 +7,8 @@ import { foeTeam, foeMul, intel, leapPlan, wardenOf, fielded, benched, teamCap, 
 import { teamTraits, monTraits, TPS } from '../sim/battle.js';
 import { getSpecies } from '../data/species.js';
 import { ELEM, TRAIT, TRAITS, COLS, ROWS, HALF, cellX, cellZ, beats, RARITY_CSS } from '../data/core.js';
-import { CHARMS, BASE, RARITIES } from '../data/items.js';
+import { CHARMS, RARITIES, itemIcons } from '../data/items.js';
+import { GROW } from '../gfx/sprites.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
 import { save, persist } from '../save.js';
 
@@ -16,7 +17,7 @@ const BENCH = 9, BZ = cellZ(ROWS - 1) + 1.25, benchPos = i => ({ x: ((i % BENCH)
 const SIDE = 112;                                   // design units each side of the board kept for traits and buttons
 const FIG = { strike: 'stab', bolt: 'one', blast: 'two', nova: 'arp', line: 'fall', chain: 'up', heal: 'up', ward: 'two', rally: 'arp', slam: 'low', leap: 'stab', summon: 'two', drain: 'fall', volley: 'arp', taunt: 'low', frenzy: 'up', curse: 'fall', meteor: 'low', execute: 'stab' };
 const sizeOf = (mon, boss) => (boss ? 1.55 : 1) * (mon.quirks || []).reduce((a, q) => a * ((QUIRKS[q] && QUIRKS[q].scale) || 1), 1);
-const TIPS = ['Three of the same creature merge into a stronger form.', 'Two creatures sharing an element, a class or a tribe wake a trait. Tap a trait to read it.', 'A feral creature has one trait and hits harder for it. A three-trait creature fits almost any team.', 'Bulwarks and Strikers belong in front. Seers, Rangers and Menders behind.', 'Each element is strong against two others. Tap an element chip to see which.', 'Save gold: every 10 you hold pays 1 interest after each win.', 'Held items change everything. EQUIP BEST in the party screen is a fine start.', 'Your level is your team size. Train at camp to field one more creature.', 'Read THEIR PLAN before you place: leapers, lines and blasts all depend on where you stand.', 'An item on the right creature is worth far more than on the wrong one. Its card says who it suits.'];
+const TIPS = ['Three of the same creature merge into one with another star: the same creature, bigger and far stronger.', 'Any two components forge a finished item, and the same two always make the same one. Tap RECIPES in the party screen.', 'Only one-star creatures are ever befriended or sold. A three-star is nine of a kind.', 'Two creatures sharing an element, a class or a tribe wake a trait. Tap a trait to read it.', 'A feral creature has one trait and hits harder for it. A three-trait creature fits almost any team.', 'Bulwarks and Strikers belong in front. Seers, Rangers and Menders behind.', 'Each element is strong against two others. Tap an element chip to see which.', 'Save gold: every 10 you hold pays 1 interest after each win.', 'Held items change everything. EQUIP BEST in the party screen is a fine start.', 'Your level is your team size. Train at camp to field one more creature.', 'Read THEIR PLAN before you place: leapers, lines and blasts all depend on where you stand.', 'An item on the right creature is worth far more than on the wrong one. Its card says who it suits.'];
 
 export class BattleScene extends Phaser.Scene {
   constructor() { super('battle'); }
@@ -108,7 +109,7 @@ export class BattleScene extends Phaser.Scene {
     if (fav) txt(this, r, m.cx, m.UH - m.bot - 8, fav.trim(), 10, adv > 0 ? C.green : C.red);
     const bx = xr - 64, by = m.UH - m.bot - 28;
     btn(this, r, bx, by - 84, 128, 26, e.kind === 'rival' ? 'FLEE' : 'BACK', () => this.scene.start('world', { retreat: e.kind === 'rival' }), { size: 12 });
-    btn(this, r, bx - 33, by - 46, 62, 34, 'AUTO', () => { autoEquip(run); autoPlace(run); this.refresh(); }, { size: 12, sfx: 'pick' });
+    btn(this, r, bx - 33, by - 46, 62, 34, 'AUTO', () => { autoPlace(run); autoEquip(run); this.refresh(); }, { size: 12, sfx: 'pick' });
     btn(this, r, bx + 33, by - 46, 62, 34, 'PARTY', () => partyScreen(this, run, { onChange: () => this.refresh() }), { size: 12 });
     btn(this, r, bx, by, 128, 44, 'FIGHT', () => this.start(), { fill: 0x4a2030, border: 0xff5c7a, size: 18, icon: 'sword', sfx: 'wave' }).setDisabled(!n);
   }
@@ -194,13 +195,13 @@ export class BattleScene extends Phaser.Scene {
   update(time, ms) {
     const dt = Math.min(0.05, ms / 1000), run = this.run; if (!run || !this.ent) return;
     const v = { units: [], bench: null, benchN: 0, benchPos, side: SIDE * 2 / this.m.UW, hover: this.hover, cells: null, drag: null, beat: G.cond.pulse, drop: false }, A = G.atlas, d = this.drag && this.drag.moved ? this.drag : null;
-    const held = mon => (mon.gear || []).filter(Boolean).map(it => ({ icon: BASE[it.base].icon, c: RARITIES[it.rar].c })), de = d ? getSpecies(d.mon.sp).elem : null;
+    const held = mon => (mon.gear || []).filter(Boolean).map(it => ({ icons: itemIcons(it), c: RARITIES[it.rar].c })), de = d ? getSpecies(d.mon.sp).elem : null;
     if (!this.b) {
       for (const f of this.foes) { const fe = getSpecies(f.mon.sp).elem; v.units.push({ frame: A.mon(f.mon), x: cellX(f.c, f.r), z: cellZ(f.r), team: 1, hp: null, star: f.mon.star, size: sizeOf(f.mon, f.boss), flip: 1, boss: f.boss, elem: fe, idle: true, shiny: f.mon.shiny, gear: held(f.mon), hint: de ? (beats(de, fe) ? 1 : beats(fe, de) ? -1 : 0) : 0 }); }
       v.lands = this.lands;
       for (const m of fielded(run)) { if (d && d.mon === m) continue; v.units.push({ frame: A.mon(m), x: cellX(m.slot[0], m.slot[1]), z: cellZ(m.slot[1]), team: 0, hp: null, star: m.star, size: sizeOf(m), flip: 1, elem: getSpecies(m.sp).elem, idle: true, shiny: m.shiny, gear: held(m) }); }
       const bn = benched(run); v.benchN = Math.max(BENCH, Math.min(2 * BENCH, benchCap(run)), bn.length);
-      v.bench = bn.map((m, i) => { const q = benchPos(i); return { frame: A.mon(m), x: q.x, z: q.z, size: sizeOf(m), hidden: !!(d && d.mon === m) }; });
+      v.bench = bn.map((m, i) => { const q = benchPos(i); return { frame: A.mon(m), x: q.x, z: q.z, size: sizeOf(m), star: m.star, grow: GROW[m.star], hidden: !!(d && d.mon === m) }; });
       if (d) { v.cells = 'mine'; v.drag = { frame: A.mon(d.mon), x: d.x, z: d.z, size: sizeOf(d.mon) }; }
     } else {
       const b = this.b, k = 1 - Math.exp(-dt * 16);
@@ -291,7 +292,7 @@ export function befriendSheet(scene, run, done) {
       const t = monTile(scene, c, x0 + 21, y + 20, mon, 34); tap(scene, t, 34, 34, () => monCard(scene, mon)); if (x.gone) t.setAlpha(0.3);
       txt(scene, c, x0 + 44, y + 12, monName(mon).slice(0, 20), 12, x.gone ? C.dim : RARITY_CSS[sp.cost], 0, 0.5, { bold: true });
       txt(scene, c, x0 + 44, y + 28, monTraits(mon).map(k => TRAIT[k].name).join(' · '), 9, C.dim, 0, 0.5);
-      const tag = x.got ? ['JOINED', C.green] : x.gone ? ['fled', C.dim] : wouldMerge(run, mon) ? ['EVOLVES!', C.gold] : !(save.codex[mon.sp]?.c) ? ['NEW', C.pink] : x.tries ? [`+${x.tries * 15}%`, C.cyan] : null;
+      const tag = x.got ? ['JOINED', C.green] : x.gone ? ['fled', C.dim] : wouldMerge(run, mon) ? ['STAR UP!', C.gold] : !(save.codex[mon.sp]?.c) ? ['NEW', C.pink] : x.tries ? [`+${x.tries * 15}%`, C.cyan] : null;
       if (tag) txt(scene, c, x0 + rw - 6, y + 28, tag[0], 10, tag[1], 1, 0.5, { bold: true });
     });
     const cur = list[w.sel];

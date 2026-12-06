@@ -1,11 +1,12 @@
 // The expedition bot shared by tools/sim.mjs and tools/levers.mjs. Its shopping and befriending are plain and
 // greedy; what varies is how it makes the three decisions before a fight (who is fielded, who holds what, where
 // they stand):
-//   'auto'      the AUTO and EQUIP BEST buttons, nothing more
+//   'auto'      the AUTO button, and a plain reading of the recipes: each creature forges the item of its own trade
 //   'careless'  anyone, holding anything, standing anywhere
 //   'careful'   starts from AUTO and keeps any change that does better in a few rehearsals of the fight
-import { newRun, makeBattle, afterBattle, autoPlace, autoEquip, tryCatch, wouldMerge, partyFull, release, monPower, rollShop, shop, monPrice, openChest, shrineBoons, takeBoon, takeRelic, nextZone, teamCap, fielded, foeTeam, foeMul, playerTeam, formationOf, reserveOf, TUNE, BOONS } from '../src/sim/run.js';
+import { newRun, makeBattle, afterBattle, autoPlace, autoEquip, autoForge, takeChoice, tryCatch, wouldMerge, partyFull, release, monPower, rollShop, shop, monPrice, openChest, shrineBoons, takeBoon, takeRelic, nextZone, teamCap, fielded, foeTeam, foeMul, playerTeam, formationOf, reserveOf, TUNE, BOONS } from '../src/sim/run.js';
 import { getSpecies } from '../src/data/species.js';
+import { GEAR, isPart, fuse, itemFit } from '../src/data/items.js';
 import { Battle } from '../src/sim/battle.js';
 import { COLS, ROWS, HALF } from '../src/data/core.js';
 import { rng, mix32 } from '../src/rng.js';
@@ -27,7 +28,11 @@ export function careless(run, r) {
   const team = r.shuffle(run.party.slice()).slice(0, teamCap(run)), spots = r.shuffle(cells()); team.forEach((m, i) => { m.slot = spots[i]; });
   const items = r.shuffle(all), hands = r.shuffle(team.flatMap(m => [[m, 0], [m, 1]])); run.bag = [];
   items.forEach((it, i) => { if (i < hands.length) hands[i][0].gear[hands[i][1]] = it; else run.bag.push(it); });
+  settle(run);
 }
+// the forge's rule, for bots that move gear about by hand: two loose components on one creature become what they make
+function settle(run) { if (GEAR.forge) for (const m of run.party) if (isPart(m.gear[0]) && isPart(m.gear[1])) m.gear = [fuse(m.gear[0], m.gear[1]), null]; }
+const gearUp = run => { if (GEAR.forge) autoForge(run); else autoEquip(run); };
 // the moves a careful tamer tries: each returns an undo, or null if it does not apply
 const MOVES = [
   (run, r) => { const f = fielded(run); if (f.length < 2) return null; const a = r.pick(f), b = r.pick(f.filter(x => x !== a)); [a.slot, b.slot] = [b.slot, a.slot]; return () => { [a.slot, b.slot] = [b.slot, a.slot]; }; },
@@ -39,10 +44,11 @@ const MOVES = [
   run => { const f = fielded(run); for (const m of f) m.slot = [COLS - 1 - m.slot[0], m.slot[1]]; return () => { for (const m of f) m.slot = [COLS - 1 - m.slot[0], m.slot[1]]; }; },
 ];
 export function careful(run, e, r, tries = +process.env.TRIES || 16, seeds = [11, 23, 37, 41, 59].slice(0, +process.env.SEEDS || 3)) {
-  autoEquip(run); autoPlace(run); let best = rehearse(run, e, seeds)[1];
+  autoPlace(run); gearUp(run); let best = rehearse(run, e, seeds)[1];
   for (let k = 0; k < tries; k++) { const undo = r.pick(MOVES)(run, r); if (!undo) continue; const v = rehearse(run, e, seeds)[1]; if (v > best) best = v; else undo(); }
+  settle(run);
 }
-export function prepare(run, e, policy, r, o = {}) { if (policy === 'careless') careless(run, r); else if (policy === 'careful') careful(run, e, r, o.tries, o.seeds); else { autoEquip(run); autoPlace(run); } }
+export function prepare(run, e, policy, r, o = {}) { if (policy === 'careless') careless(run, r); else if (policy === 'careful') careful(run, e, r, o.tries, o.seeds); else { autoPlace(run); gearUp(run); } }
 
 function makeRoom(run, mon) {
   if (!partyFull(run) || wouldMerge(run, mon)) return true;
@@ -66,6 +72,7 @@ function camp(run) {
     s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });
     if (run.charms.twine < 3) shop.charm(run, 'twine');
     if (run.hearts < run.maxHearts - 1 && run.gold >= 12) shop.heal(run);
+    if (GEAR.forge && s.items[0] && run.gold >= TUNE.forge.partPrice + 6) shop.item(run, 0);
     while (run.gold >= 14 && run.rank < TUNE.maxRank) shop.xp(run);
     if (run.gold >= 16) shop.reroll(run); else break;
   }
@@ -84,7 +91,7 @@ export function playRun(seed, o = {}) {
     const z = run.z, order = z.ents.filter(e => e.kind !== 'camp' && e.kind !== 'warden').sort((a, b) => a.x - b.x); let k = 0; camp(run);
     for (const e of order) {
       if (run.over) break; if (++k === Math.ceil(order.length / 2)) camp(run);
-      if (e.kind === 'chest') openChest(run, e);
+      if (e.kind === 'chest') { const res = openChest(run, e); if (res.choice) { const lead = fielded(run).sort((a, b) => monPower(b) - monPower(a))[0], cls = getSpecies(lead.sp).cls; let bi = 0; res.choice.forEach((it, i) => { if (itemFit(it, cls) > itemFit(res.choice[bi], cls)) bi = i; }); takeChoice(run, bi); } }
       else if (e.kind === 'shrine') { const boons = shrineBoons(run, e), b = boons.find(x => !BOONS[x.id].can || BOONS[x.id].can(run)) || boons[0]; const P = BOONS[b.id].pick, tgt = P ? fielded(run).filter(P).sort((a, c) => monPower(c) - monPower(a))[0] : null; if (!P || tgt) takeBoon(run, e, b, tgt && tgt.uid); }
       else { let res = fight(e), tries = 0; while (!res.win && !run.over && tries++ < (e.kind === 'rival' ? (o.hearts ? 2 : 99) : 1)) res = fight(e); if (res.win && e.kind === 'pack') befriend(run, res); }
     }

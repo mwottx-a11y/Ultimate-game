@@ -54,8 +54,9 @@ export const ARCH = {
 // Five rarities. Each step up is a stronger body and, more steeply, a stronger ability.
 export const COST_MUL = [0, 1, 1.16, 1.36, 1.62, 1.95];
 export const COST_AB = [0, 1, 1.2, 1.45, 1.8, 2.3];
-export const STAR_MUL = [0, 1, 1.8, 3.2];
-export const STAR_AB = [0, 1, 1.55, 2.5];          // ability magnitude per star
+// Stars: three of a kind make the next. The creature is the same one, grown; nine of a kind is a long road, and pays like one.
+export const STAR_MUL = [0, 1, 1.8, 4];
+export const STAR_AB = [0, 1, 1.55, 3.2];          // ability magnitude per star
 export const RARITY_NAME = ['', 'Common', 'Uncommon', 'Rare', 'Epic', 'Mythic'];
 export const RARITY_C = [0, 0xc9d1dc, 0x6fe07a, 0x5aa2ff, 0xc46bff, 0xffc531];
 export const RARITY_CSS = ['', '#c9d1dc', '#6fe07a', '#5aa2ff', '#c46bff', '#ffc531'];

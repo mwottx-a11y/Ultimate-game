@@ -20,24 +20,26 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
 2. **Choose, arm and place** your team on your half of a 7×8 hex board (drag up from the bench, tap to
    inspect). **Your tamer level is your team size**: level 2 fields two creatures, level 8 fields eight, and
    eight is the limit. Levels come from battle XP or from training at camp. Creatures themselves have no
-   levels: a creature only grows by **evolving**. Before the fight you see the enemy's traits, what each of them
+   levels: a creature only grows by **gaining stars**. Before the fight you see the enemy's traits, what each of them
    holds, where their Stalkers will land, and **their plan**: the few things they will do that depend on where
    you stand.
 3. **Watch the fight.** Creatures act on their own, eight sim ticks to a beat, and cast on the half-beat.
    Once you press FIGHT the only thing left to you is to tap a foe and mark it as the focus target: the fight is
    won or lost by what you chose before it. When either side is down to its last third the band lets loose
    for the finale.
-4. **Collect.** Gold (with interest), XP, loot, and after a wild pack the chance to **befriend** one of
-   them with a charm. Three of the same creature at the same star **merge into its next form**, and that is
-   the only way a creature gets stronger apart from what it holds.
+4. **Collect.** Gold (with interest), XP, now and then a component, and after a wild pack the chance to
+   **befriend** one of them with a charm. Creatures are only ever befriended or bought at **one star**. Three
+   of the same creature at the same star **merge into one with another star**: the same creature, bigger and
+   far stronger, not a new one. That is the only way a creature gets stronger apart from what it holds, and a
+   three-star takes nine of a kind.
 5. Beat the Warden, take one of three **relics**, and the gate opens to the next land. Five lands make an expedition; after that the
    deep wilds go on for as long as you last. Win or lose, the **Tamers' Lodge** awards ribbons for what you
-   bring home (lands crossed, fights won, evolutions, species new to the codex), and trades them for kit that
+   bring home (lands crossed, fights won, stars earned, species new to the codex), and trades them for kit that
    every later expedition sets out with. Each win unlocks the next Ascension.
 
 An expedition **saves itself** until it ends: on every change, every few seconds while you walk, and whenever
-the game is put away or closed. Come back and CONTINUE picks up where you stood, with a relic or a befriending
-you had not yet settled offered again. Closing in the middle of a fight returns you to just before it.
+the game is put away or closed. Come back and CONTINUE picks up where you stood, with a relic, a befriending
+or a chest's pick of components you had not yet settled offered again. Closing in the middle of a fight returns you to just before it.
 
 ## Three decisions win a fight
 
@@ -48,13 +50,68 @@ them changing one decision at a time. See *Balance* below for the numbers.
 - **Who fights.** Traits wake in pairs, and every element is strong against two others and weak to two
   (1.5× dealt, 0.7× taken the other way). While you carry a creature over the board, each foe is ringed green
   or red for that match-up.
-- **What they hold.** Items do a job: fangs, claws and eyes for attackers; orbs and bells for casters; hides,
-  shells and talismans for whoever stands in front. A card says who an item suits, and EQUIP BEST follows it.
-  Enemies hold items too. The best one a rival, a Warden or a flagged pack holds is shown before the fight as
-  the **prize**, and it is what you win.
+- **What they hold.** Six components (Fang, Claw, Orb, Bell, Shell, Hide), and **any two forge one finished
+  item**, always the same one: a Fang and a Claw are a Tidal Fang in every expedition. Nothing about an item is
+  rolled, so the right item for a creature can be planned and worked toward, and the luck is only in which
+  components turn up. See *The forge* below. Tamers hold finished items too, and the component a Warden, the
+  last rival on the road or an alpha pack carries is shown before the fight as the **prize**.
 - **Where they stand.** Foes strike whoever is nearest. Enemy teams come in different formations (massed in
   the middle, on a flank, split, spread wide), Stalkers leap to the far row at the first beat (the landing cells
   are marked), and lines, blasts, cleaves and stuns all depend on who stands beside whom.
+
+## Stars
+
+A creature has one, two or three stars, and you can tell which by looking: a two-star stands 1.3 times as tall
+and a three-star 1.6 times, and nothing else about it changes. On the board that is the only sign (no pips
+over heads); portraits, cards and the bench row under the board show the stars as pips.
+
+| stars | made from | health and attack | ability |
+|---|---|---|---|
+| ★ | found or bought | ×1 | ×1 |
+| ★★ | three ★ | ×1.8 | ×1.55 |
+| ★★★ | three ★★ (nine ★) | ×4 | ×3.2 |
+
+Only one-star creatures can be befriended or bought. A wild pack may field two- and three-star creatures, but
+whoever you charm joins you with one star and empty paws. Three stars used to be something you could find;
+now they are something you build, which is why they are worth more than twice a two-star.
+
+## The forge
+
+There are six components and one rare one. Each is a plain stat on its own, and a creature may hold one
+loose. Hand it a second and the two are forged into the item they make, for good (you are shown the result
+and asked first). Two can also be forged straight from the bag. A finished item is the sum of its two
+components plus one thing of its own.
+
+| | Fang +18% Attack | Claw +15% Speed | Orb +22 Power | Bell +15 Mana | Shell +22 Armor, Ward | Hide +20% Health |
+|---|---|---|---|---|---|---|
+| **Fang** | Titanbane | Tidal Fang | Predator's Eye | Reaper's Toll | Leech Tooth | Last Stand |
+| **Claw** | | Rising Tempo | Stormcaller | Far Reach | Midas Paw | Quickened Pulse |
+| **Orb** | | | Star Core | Mimic's Tongue | Winter's Grip | Mirror Shard |
+| **Bell** | | | | Overture | Shield Oath | Phoenix Plume |
+| **Shell** | | | | | Thornback | Bedrock Plate |
+| **Hide** | | | | | | Evergreen Pelt |
+
+The seventh, the **Sigil**, does nothing alone. Forged with a component it becomes a crest that gives its
+holder an element (Fang Fire, Claw Volt, Orb Arcane, Bell Nature, Shell Steel, Hide Frost; two Sigils, Void),
+which is how a trait gets woken that the team is one short of. RECIPES, in the party screen and on every item
+card, lists what each pairing does.
+
+A creature has two paws, so at most two finished items. Finished items can be taken off and handed to someone
+else at will; they never come apart. EQUIP BEST fills empty paws from the bag and never forges: what to make
+is the decision.
+
+Components are scarce, and always come from the same places, about five in a land:
+
+- the **Warden** (and every second Warden also carries a Sigil);
+- the **last rival** on the road;
+- the leader of each **alpha pack**;
+- **one chest** in each land, which offers three to choose from;
+- the **camp**, which sells one in each land (NEW STOCK changes which);
+- a **Blood Pact** at a shrine: a heart for a Sigil.
+
+The loot ladder this replaced (random drops in six rarities with levels, affixes and legendary powers) is
+still in `src/data/items.js` and `src/sim/run.js`, switched off by `GEAR.forge`. Set it to `false` and the
+game deals random loot again; a test keeps that path working.
 
 ## Five rarities, and a partner you do not choose
 
@@ -90,13 +147,13 @@ them changing one decision at a time. See *Balance* below for the numbers.
     everything beside the target), **Spirit** (mana and health whenever anything falls).
   - A creature with a **single trait is Feral**: +20% health and damage, at the price of fitting fewer teams.
     Three-trait creatures are the opposite trade. Aspects and crests can add a trait, never past three.
-- **30 hand-specified species**, each with three forms and its own ability, drawn by a procedural sprite
+- **30 hand-specified species**, each with its own ability, drawn by a procedural sprite
   generator, plus **anomalies**: seeded one-off species that each zone breeds, so the roster never ends.
 - **Quirks** (one or two per creature), **aspects** (an extra element, where there is room), **shinies**.
-- **Loot**: six rarities, rolled affixes, and legendary powers (echo casts, phoenix, trait emblems, ...).
-  Two held items per creature, and an item on the right creature is worth far more than on the wrong one.
+- **Items**: 6 components, 21 forged items and 7 crests, two held per creature, and an item on the right
+  creature is worth far more than on the wrong one.
 - **Relics** (run-wide rules, many of which pay for a way of building: a front row that takes less, a back row
-  that hits harder, a creature that holds nothing, an Understudy who comes off the bench), **shrine boons** (splice an element, force an evolution, blood pacts, ...).
+  that hits harder, a creature that holds nothing, an Understudy who comes off the bench), **shrine boons** (splice an element, a free star, blood pacts, ...).
 - **Your team is the band.** Every element is a genre (Fire metal, Frost jazz, Volt funk, Void synthwave,
   Nature celtic, Steel chip-rock, Arcane baroque, anomalies latin). The mix follows who is on the board, the
   strongest creature calls the tune, and each cast is sung in key.
@@ -115,13 +172,13 @@ them changing one decision at a time. See *Balance* below for the numbers.
   hard-edged with cut corners, panels and buttons are flat plates with two corners cut, and text is set in
   Chakra Petch (bundled) with a hard drop shadow. There are no image or audio assets: every sprite is generated
   and every sound is synthesised with WebAudio on the device.
-- **Creature art can be replaced a form at a time.** Every creature frame is made in one place
+- **Creature art can be replaced a species at a time.** Every creature frame is made in one place
   (`atlas.monSp` in `src/gfx/sprites.js`) and drawn into the world in one place (`World.mon` in
-  `src/gfx/world.js`). A PNG dropped in `art/creatures/` as `<species>_<form>.png` is used instead of the drawn
-  sprite everywhere that creature appears, which is how renders of 3-D models come in; see
-  `art/creatures/README.md`.
+  `src/gfx/world.js`). A PNG dropped in `art/creatures/` as `<species>.png` is used instead of the drawn
+  sprite everywhere that creature appears, which is how renders of 3-D models come in. Since stars only change
+  size, one picture (or one model) per species is all there is to make; see `art/creatures/README.md`.
 - `src/sim/` is DOM-free and deterministic (seeded): `battle.js` (the auto-battler), `run.js` (the
-  expedition: zones, catching, merging, shop, loot, relics), `zone.js` (map generation and pathfinding).
+  expedition: zones, catching, merging, shop, the forge, relics), `zone.js` (map generation and pathfinding).
 - `src/music/` is the generative music engine (song form, genre blending, DJ-style mixer, synth voices).
 - `src/gfx/` is the shape rasteriser, the creature generator, the atlas and the three.js renderer.
 - `src/ui/` holds the three Phaser scenes (title, overworld, battle) and the shared panels.
@@ -133,10 +190,10 @@ npm install
 npm run dev        # Vite dev server (entry: dev.html)
 npm run sim        # headless bot: node tools/sim.mjs [runs] [ascension] [auto|careless|careful] [hearts] [first seed]
 npm run deploy     # single-file build -> index.html at the repo root
-npm test           # the rules that must not drift (22 assert-based checks)
+npm test           # the rules that must not drift (26 assert-based checks)
 node tools/levers.mjs 150      # how far each decision moves an even fight
 node tools/tune.mjs 10 400 9   # refit the enemy trim to target win rates
-node tools/sheet.mjs out.png   # contact sheet of every species and form
+node tools/sheet.mjs out.png   # contact sheet of every species at its three sizes
 ```
 
 ## Balance

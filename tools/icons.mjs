@@ -15,7 +15,7 @@ function icon(size, path, fit = 0.92) {
     sh.d[i] = 22 + 84 * g; sh.d[i + 1] = 54 + 150 * g; sh.d[i + 2] = 78 + 56 * g;
   }
   const fine = { k: Math.max(6, Math.min(40, Math.round(N / 50))) };   // the same shapes, rasterised as finely as the icon needs
-  const hero = drawCreature(SPECIES.cindkit, 2, fine), left = drawCreature(SPECIES.sproutle, 1, fine), right = drawCreature(SPECIES.zapkit, 1, fine);
+  const hero = drawCreature(SPECIES.cindkit, 1, fine), left = drawCreature(SPECIES.sproutle, 1, fine), right = drawCreature(SPECIES.zapkit, 1, fine);
   const base = N * (0.5 + 0.37 * fit), put = (img, cx, w, up = 0) => { w = Math.round(w); sh.draw(img, Math.round(cx - w / 2), Math.round(base - up - img.h * w / img.w), w); };
   // two friends look over the hero's shoulders
   put(left, N * (0.5 - 0.3 * fit), N * 0.38 * fit, N * 0.2 * fit); put(right, N * (0.5 + 0.3 * fit), N * 0.38 * fit, N * 0.2 * fit); put(hero, N * 0.5, N * 0.64 * fit);
