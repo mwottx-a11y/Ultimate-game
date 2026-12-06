@@ -59,7 +59,7 @@ for (let i = 0; i < runs; i++) {
     if (run.over) break;
     takeRelic(run, res.relics[0]);
     const zi = Math.min(5, run.zi); reach[zi]++; heartsAt[zi] += run.hearts; sizeAt[zi] += fielded(run).length; star2At[zi] += run.party.filter(m => m.star >= 2).length;
-    if (verbose) console.log(`run ${i} cleared zone ${run.zi + 1}: hearts ${run.hearts} rank ${run.rank} gold ${run.gold} team ${fielded(run).map(m => getSpecies(m.sp).names[m.star - 1] + '★'.repeat(m.star) + 'L' + m.lvl).join(', ')} | ${Object.entries(traitsOf(run)).filter(([, v]) => v.tier >= 0).map(([k, v]) => k + v.count).join(' ')}`);
+    if (verbose) console.log(`run ${i} cleared zone ${run.zi + 1}: hearts ${run.hearts} rank ${run.rank} gold ${run.gold} team ${fielded(run).map(m => getSpecies(m.sp).names[m.star - 1] + '★'.repeat(m.star)).join(', ')} | ${Object.entries(traitsOf(run)).filter(([, v]) => v.tier >= 0).map(([k, v]) => k + v.count).join(' ')}`);
     if (run.zi >= TUNE.zones + 2) break;
     nextZone(run);
   }

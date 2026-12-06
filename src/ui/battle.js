@@ -1,6 +1,6 @@
 // The battle screen: place your team, watch the fight (and hit the DROP), collect, befriend.
 import Phaser from 'phaser';
-import { G, C, makeRoot, clear, txt, btn, box, tap, monTile, monName, traitChip, toast, toCss, toUnits } from './kit.js';
+import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss, toUnits } from './kit.js';
 import { sheet, monCard, itemRow, itemCard, partyScreen, traitCard, WIDE } from './panels.js';
 import { syncMix, keep, celebrate, endRun, settle } from './common.js';
 import { foeTeam, wardenOf, fielded, benched, teamCap, benchCap, autoPlace, autoEquip, makeBattle, afterBattle, traitsOf, takeRelic, tryCatch, catchChance, partyFull, wouldMerge } from '../sim/run.js';
@@ -84,9 +84,9 @@ export class BattleScene extends Phaser.Scene {
     const m = this.m, r = this.root, e = this.ent, run = this.run, g = this.add.graphics(); g.fillStyle(0x0d0b1a, 0.6); g.fillRect(0, 0, m.UW, m.top + 30); r.add(g);
     const name = e.kind === 'pack' ? (e.alpha ? 'ALPHA PACK' : 'WILD PACK') : e.kind === 'rival' ? e.name.toUpperCase() : wardenOf(run).name.toUpperCase();
     txt(this, r, m.cx, m.top + 15, name, 15, e.kind === 'pack' ? (e.alpha ? C.gold : C.green) : C.red, 0.5, 0.5, { bold: true });
-    for (let i = 0; i < run.maxHearts; i++) r.add(this.add.image(m.left + 12 + i * 11, m.top + 15, 'atlas', 'heart').setScale(1.2).setTint(i < run.hearts ? 0xff5c7a : 0x3a3658));
+    for (let i = 0; i < run.maxHearts; i++) r.add(img(this, null, m.left + 12 + i * 11, m.top + 15, 'heart', 1.2, i < run.hearts ? 0xff5c7a : 0x3a3658));
     txt(this, r, m.left + 20 + run.maxHearts * 11, m.top + 15, `LV ${run.rank}`, 12, C.cyan, 0, 0.5, { bold: true });
-    r.add(this.add.image(m.UW - m.right - 46, m.top + 15, 'atlas', 'coin').setScale(1.5).setTint(0xffcd75)); txt(this, r, m.UW - m.right - 36, m.top + 15, String(run.gold), 13, C.gold, 0, 0.5, { bold: true });
+    r.add(img(this, null, m.UW - m.right - 46, m.top + 15, 'coin', 1.5, 0xffcd75)); txt(this, r, m.UW - m.right - 36, m.top + 15, String(run.gold), 13, C.gold, 0, 0.5, { bold: true });
   }
   prepHud() {
     const m = this.m, r = this.root, run = this.run, e = this.ent, xl = m.left + 6, xr = m.UW - m.right - 6; this.header();
@@ -243,7 +243,7 @@ export class BattleScene extends Phaser.Scene {
     const res = this.res, run = this.run;
     if (res.win && res.relics && !this.relicDone) this.stage = 'relic';
     else if (res.win && res.catchables.length && !this.befDone) this.stage = 'befriend';
-    else { keep(run); this.scene.start('world', { retreat: !res.win && this.ent.kind !== 'pack', rankUp: res.rankUp > 0 }); return; }
+    else { keep(run); this.scene.start('world', { retreat: !res.win && this.ent.kind !== 'pack', rankUp: res.rankUp > 0, cleared: res.win && this.ent.kind === 'warden' }); return; }
     this.build();
   }
   summary() {
@@ -252,19 +252,18 @@ export class BattleScene extends Phaser.Scene {
     const hl = win ? 48 + (res.rankUp ? 20 : 0) + (res.charms ? 16 : 0) + res.loot.length * 33 : 124, h = 44 + Math.max(hl, 20 + top.length * 36) + 52;
     const s = sheet(this, win ? 'VICTORY' : 'DEFEAT', { modal: true, w: WIDE, h, color: win ? C.gold : C.red, border: win ? 0xffcd75 : 0xff5c7a }), c = s.c, L = s.L, R = s.R; let y = s.y + 6;
     if (win) {
-      c.add(this.add.image(L.x + 10, y + 6, 'atlas', 'coin').setScale(2).setTint(0xffcd75)); txt(this, c, L.x + 24, y + 6, `+${res.gold} gold${res.interest ? `  +${res.interest} interest` : ''}`, 13, C.gold, 0, 0.5, { bold: true });
+      c.add(img(this, null, L.x + 10, y + 6, 'coin', 2, 0xffcd75)); txt(this, c, L.x + 24, y + 6, `+${res.gold} gold${res.interest ? `  +${res.interest} interest` : ''}`, 13, C.gold, 0, 0.5, { bold: true });
       txt(this, c, L.x + L.w - 4, y + 6, `+${res.xp} XP`, 12, C.cyan, 1, 0.5); y += 22;
       if (res.rankUp) { txt(this, c, L.cx, y + 6, `LEVEL ${run.rank}! You can field ${teamCap(run)} creatures`, 12, C.cyan, 0.5, 0.5, { bold: true }); y += 20; }
-      const ups = new Set(res.levelUps).size; txt(this, c, L.cx, y + 6, ups ? `${ups} of your creatures grew a level` : 'Your creatures gain experience', 11, C.dim); y += 18;
       if (res.charms) { txt(this, c, L.cx, y + 6, '+1 Twine Charm', 11, C.text); y += 16; }
       res.loot.forEach((it, i) => itemRow(this, c, L.x, y + 6 + i * 33, L.w, it, () => itemCard(this, it)));
     } else {
       txt(this, c, L.cx, y + 16, `−${res.heartsLost} ♥`, 26, C.red, 0.5, 0.5, { bold: true });
-      for (let i = 0; i < run.maxHearts; i++) c.add(this.add.image(L.cx + (i - (run.maxHearts - 1) / 2) * 16, y + 46, 'atlas', 'heart').setScale(2).setTint(i < run.hearts ? 0xff5c7a : 0x3a3658));
+      for (let i = 0; i < run.maxHearts; i++) c.add(img(this, null, L.cx + (i - (run.maxHearts - 1) / 2) * 16, y + 46, 'heart', 2, i < run.hearts ? 0xff5c7a : 0x3a3658));
       txt(this, c, L.cx, y + 70, run.over ? 'No hearts remain.' : TIPS[(run.stats.battles + run.zi) % TIPS.length], 11, C.dim, 0.5, 0, { wrap: L.w - 20 });
     }
     y = s.y + 6; txt(this, c, R.x, y + 2, win ? 'TOP DAMAGE' : 'WHAT HURT YOU', 10, C.dim, 0, 0.5); y += 12;
-    top.forEach((u, i) => { const t = monTile(this, c, R.x + 16, y + 16 + i * 36, u.mon, 30, { noLvl: true }); tap(this, t, 30, 30, () => monCard(this, u.mon, win ? { run } : {})); txt(this, c, R.x + 38, y + 8 + i * 36, monName(u.mon), 11, C.text, 0, 0.5); const g = this.add.graphics(); g.fillStyle(0x0d0b1a); g.fillRect(R.x + 38, y + 17 + i * 36, R.w - 100, 8); g.fillStyle(win ? 0x6fe07a : 0xff5c7a); g.fillRect(R.x + 39, y + 18 + i * 36, (R.w - 102) * u.dealt / mx, 6); c.add(g); txt(this, c, R.x + R.w - 4, y + 21 + i * 36, String(Math.round(u.dealt)), 11, C.text, 1, 0.5); });
+    top.forEach((u, i) => { const t = monTile(this, c, R.x + 16, y + 16 + i * 36, u.mon, 30); tap(this, t, 30, 30, () => monCard(this, u.mon, win ? { run } : {})); txt(this, c, R.x + 38, y + 8 + i * 36, monName(u.mon), 11, C.text, 0, 0.5); const g = this.add.graphics(); g.fillStyle(0x0d0b1a); g.fillRect(R.x + 38, y + 17 + i * 36, R.w - 100, 8); g.fillStyle(win ? 0x6fe07a : 0xff5c7a); g.fillRect(R.x + 39, y + 18 + i * 36, (R.w - 102) * u.dealt / mx, 6); c.add(g); txt(this, c, R.x + R.w - 4, y + 21 + i * 36, String(Math.round(u.dealt)), 11, C.text, 1, 0.5); });
     const by = s.y + s.h - 20, bw = 170;
     if (win) btn(this, c, s.cx, by, 200, 36, res.relics ? 'CLAIM A RELIC' : res.catchables.length ? 'BEFRIEND' : 'ONWARD', () => { s.close(); this.next(); }, { fill: 0x2a4a30, border: 0xa7f070 });
     else if (run.over) btn(this, c, s.cx, by, 200, 36, 'CONTINUE', () => { s.close(); endRun(this, run); }, { fill: 0x3a2040, border: 0xff5c7a });
@@ -275,7 +274,7 @@ export class BattleScene extends Phaser.Scene {
     txt(this, s.c, s.cx, s.y + 6, 'The warden yields. Take one; it lasts the whole expedition.', 11, C.dim);
     res.relics.forEach((id, i) => {
       const R = RELICS[id], x = s.x + i * (cw + 8), y = s.y + 22, g = this.add.graphics(); box(g, x, y, cw, ch, 0x16142c, 0xffcd75); s.c.add(g);
-      s.c.add(this.add.image(x + 24, y + 28, 'atlas', R.icon).setScale(3).setTint(R.tint || 0xffcd75));
+      s.c.add(img(this, null, x + 24, y + 28, R.icon, 3, R.tint || 0xffcd75));
       txt(this, s.c, x + 48, y + 28, R.name, 13, C.gold, 0, 0.5, { bold: true, wrap: cw - 54 }); txt(this, s.c, x + 10, y + 58, R.d, 11, C.text, 0, 0, { wrap: cw - 20 });
       btn(this, s.c, x + cw / 2, y + ch - 24, cw - 24, 34, 'TAKE', () => { takeRelic(run, id); this.relicDone = true; s.close(); G.world.flash(0xffcd75, 0.4); keep(run); this.next(); }, { fill: 0x3a3020, border: 0xffcd75, sfx: 'levelup' });
     });

@@ -54,7 +54,6 @@ export const ARCH = {
 export const COST_MUL = [0, 1, 1.16, 1.36, 1.62, 1.95];
 export const STAR_MUL = [0, 1, 1.8, 3.2];
 export const STAR_AB = [0, 1, 1.55, 2.5];          // ability magnitude per star
-export const lvlMul = l => 1 + 0.07 * (l - 1);
 export const RARITY_NAME = ['', 'Common', 'Uncommon', 'Rare', 'Epic', 'Mythic'];
 export const RARITY_C = [0, 0xc9d1dc, 0x6fe07a, 0x5aa2ff, 0xc46bff, 0xffc531];
 export const RARITY_CSS = ['', '#c9d1dc', '#6fe07a', '#5aa2ff', '#c46bff', '#ffc531'];

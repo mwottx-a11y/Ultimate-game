@@ -2,7 +2,7 @@
 // in the browser and in node (tools/sim.mjs). Time is counted in ticks, 8 to a beat; the driver decides how
 // long a beat is (the band's tempo), so a fast band is a fast fight for both sides.
 import { rng, clamp } from '../rng.js';
-import { ARCH, COST_MUL, STAR_MUL, STAR_AB, lvlMul, TRAITS, tierOf, COLS, ROWS, HALF, cellX, cellZ, hexDist, neighbors, beats, STRONG, WEAK, ELEMS, ALL_TRAITS, MAX_TRAITS, FERAL } from '../data/core.js';
+import { ARCH, COST_MUL, STAR_MUL, STAR_AB, TRAITS, tierOf, COLS, ROWS, HALF, cellX, cellZ, hexDist, neighbors, beats, STRONG, WEAK, ELEMS, ALL_TRAITS, MAX_TRAITS, FERAL } from '../data/core.js';
 import { getSpecies } from '../data/species.js';
 import { itemStats, POWERS } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
@@ -21,7 +21,7 @@ export function monMods(mon) {
   return m;
 }
 export function monStats(mon, extra) {
-  const sp = getSpecies(mon.sp), A = ARCH[sp.cls], k = COST_MUL[sp.cost] * STAR_MUL[mon.star] * lvlMul(mon.lvl) * (mon.shiny ? 1.08 : 1);
+  const sp = getSpecies(mon.sp), A = ARCH[sp.cls], k = COST_MUL[sp.cost] * STAR_MUL[mon.star] * (mon.shiny ? 1.08 : 1);
   const M = monMods(mon); if (extra) for (const key in extra) M[key] = (M[key] || 0) + extra[key];
   const g = key => M[key] || 0;
   return {
@@ -31,7 +31,7 @@ export function monStats(mon, extra) {
   };
 }
 // the magnitude of a creature's ability before Power: what tooltips multiply `p` by
-export const abScale = mon => { const sp = getSpecies(mon.sp); return STAR_AB[mon.star] * lvlMul(mon.lvl) * COST_MUL[sp.cost]; };
+export const abScale = mon => { const sp = getSpecies(mon.sp); return STAR_AB[mon.star] * COST_MUL[sp.cost]; };
 // which traits a creature counts for
 export function monTraits(mon) {
   const t = getSpecies(mon.sp).traits.slice();                                    // one to three of its own; aspects and crests fill what room is left
@@ -126,7 +126,7 @@ export class Battle {
     while (q.length) { const nq = []; for (const [cc, rr] of q) for (const n of neighbors(cc, rr)) { const k = n[1] * COLS + n[0]; if (seen.has(k)) continue; seen.add(k); if (!this.grid[k]) return n; nq.push(n); } q = nq; }
     return null;
   }
-  mag(u, p) { return p * STAR_AB[u.star] * lvlMul(u.mon.lvl) * COST_MUL[u.sp.cost] * (1 + u.st.ap / 100) * (1 + u.st.abPct / 100) * (u.summoned ? 0.5 : 1); }
+  mag(u, p) { return p * STAR_AB[u.star] * COST_MUL[u.sp.cost] * (1 + u.st.ap / 100) * (1 + u.st.abPct / 100) * (u.summoned ? 0.5 : 1); }
   phys(u, p) { return u.ad * p / 100 * (1 + u.st.ap / 200) * (1 + u.st.abPct / 100); }
   dur(u, sec) { return S(sec * (u.team === 0 && this.has('catalyst') ? 1.5 : 1)); }
 
@@ -264,7 +264,7 @@ export class Battle {
       if (u.chillTr) this.chill(u, tg, u.chillTr, 2);
       if (u.pows.includes('splash')) for (const e of this.adjacent(tg, true)) this.dmg(u, e, v * 0.35, 'phys', {});
       if (u.arcTr && u.nAtk % 3 === 0) { const others = this.foes(u).filter(e => e !== tg).sort((a, b) => this.dist(tg, a) - this.dist(tg, b)).slice(0, u.arcTr[0]); let from = tg; for (const e of others) { this.ev.push({ t: 'arc', a: from.id, b: e.id, el: 'volt' }); this.dmg(u, e, u.ad * u.arcTr[1] / 100, 'magic', {}); from = e; } }
-      if (u.pows.includes('stormcaller') && u.nAtk % 4 === 0) { this.ev.push({ t: 'fx', k: 'bolt', x: tg.x, z: tg.z, el: 'volt' }); this.dmg(u, tg, 160 * lvlMul(u.mon.lvl), 'magic', {}); if (!tg.dead) this.stun(u, tg, 0.3); }
+      if (u.pows.includes('stormcaller') && u.nAtk % 4 === 0) { this.ev.push({ t: 'fx', k: 'bolt', x: tg.x, z: tg.z, el: 'volt' }); this.dmg(u, tg, 150 * STAR_AB[u.star], 'magic', {}); if (!tg.dead) this.stun(u, tg, 0.3); }
     };
     if (delay) this.pending.push({ at: this.t + delay, fn: hit }); else hit();
     u.mana = Math.min(u.st.mana, u.mana + 10 * (1 + u.st.manaGain / 100) * (this.dropT[u.team] > 0 ? 1.5 : 1));

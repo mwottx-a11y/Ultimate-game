@@ -12,7 +12,7 @@
     "deploy": "SINGLE=1 vite build && cp dist-single/dev.html index.html && cp public/* ."
   },
   "dependencies": {
-    "@fontsource/pixelify-sans": "^5.0.0",
+    "@fontsource/nunito": "^5.3.0",
     "phaser": "3.90.0",
     "three": "^0.187.0"
   },

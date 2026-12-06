@@ -1,9 +1,10 @@
 // Tiny Phaser UI toolkit. Layout is in design units for a phone held sideways: the root container is scaled so
 // a 640 x 360 stage always fits, and anything wider or taller than that is extra room.
+import Phaser from 'phaser';
 import { ELEM, TRAIT, RARITY_C } from '../data/core.js';
 import { getSpecies, spName } from '../data/species.js';
 export const G = { world: null, audio: null, atlas: null, game: null, cond: null, run: null };
-export const FONT = '"Pixelify Sans", ui-monospace, monospace';
+export const FONT = 'Nunito, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 export const hexs = n => '#' + n.toString(16).padStart(6, '0');
 export const C = { ink: 0x0d0b1a, panel: 0x1a1830, panel2: 0x262245, line: 0x4a4670, hi: 0x8a7fd0, text: '#f4f4f4', dim: '#a39cc4', gold: '#ffcd75', pink: '#ff5ccd', red: '#ff5c7a', green: '#a7f070', cyan: '#73eff6' };
 
@@ -22,32 +23,39 @@ export const toUnits = (scene, sx, sy) => ({ x: sx * (scene.scale.width / window
 export const toCss = (scene, px, py) => ({ x: px / (scene.scale.width / window.innerWidth), y: py / (scene.scale.height / window.innerHeight) });
 
 export function txt(scene, parent, x, y, str, size = 14, color = C.text, ox = 0.5, oy = 0.5, o = {}) {
-  const S = scene.m.S, big = size >= 24;
-  const t = scene.add.text(x, y, str, { fontFamily: FONT, fontSize: size + 'px', color, fontStyle: o.bold ? 'bold' : '', align: o.align || (ox === 0 ? 'left' : ox === 1 ? 'right' : 'center'), wordWrap: o.wrap ? { width: o.wrap } : undefined, resolution: Math.min(4, Math.max(1, S * (window.devicePixelRatio > 1 ? 1 : 1))), lineSpacing: o.lh || 1,
-    shadow: o.shadow === false ? undefined : { offsetX: big ? 2 : 1, offsetY: big ? 3 : 1.5, color: '#0d0b1a', blur: 0, fill: true } }).setOrigin(ox, oy);
+  // drawn at the canvas's real resolution (the root container is scaled by S), with a soft dark halo so it reads over the world
+  const S = scene.m.S, big = size >= 24; size = Math.max(10, size);       // nothing smaller than this is readable on a phone
+  const t = scene.add.text(x, y, str, { fontFamily: FONT, fontSize: size + 'px', color, fontStyle: o.bold ? 'bold' : '', align: o.align || (ox === 0 ? 'left' : ox === 1 ? 'right' : 'center'), wordWrap: o.wrap ? { width: o.wrap } : undefined, resolution: Math.min(4, Math.max(1, S)), lineSpacing: o.lh || 0, padding: { x: 2, y: 2 },
+    shadow: o.shadow === false ? undefined : { offsetX: 0, offsetY: big ? 2 : 1, color: 'rgba(8,6,20,0.9)', blur: big ? 5 : 2.5, fill: true } }).setOrigin(ox, oy);
   if (parent) parent.add(t); return t;
 }
-export function img(scene, parent, x, y, frame, scale = 2, tint) { const i = scene.add.image(x, y, 'atlas', frame).setScale(scale); if (tint !== undefined) i.setTint(tint); if (parent) parent.add(i); return i; }
+// An atlas image, sized in art units: scale 2 draws a 7-unit glyph 14 design units wide whatever resolution the
+  // atlas holds it at. Use this (never scene.add.image) for anything from the atlas; i.u converts a scale.
+export function img(scene, parent, x, y, frame, scale = 2, tint) { const f = G.atlas.frames[frame], i = scene.add.image(x, y, 'atlas', frame); i.u = 1 / ((f && f.s) || 1); i.setScale(scale * i.u); if (tint !== undefined) i.setTint(tint); if (parent) parent.add(i); return i; }
 export function box(g, x, y, w, h, fill, border, a = 1) {
-  if (border !== undefined) { g.fillStyle(border, a); g.fillRect(x + 2, y, w - 4, h); g.fillRect(x, y + 2, w, h - 4); g.fillStyle(fill, a); g.fillRect(x + 2, y + 2, w - 4, h - 4); }
-  else { g.fillStyle(fill, a); g.fillRect(x + 2, y, w - 4, h); g.fillRect(x, y + 2, w, h - 4); }
+  const r = Math.min(5, w / 2, h / 2);
+  if (border !== undefined) { g.fillStyle(border, a); g.fillRoundedRect(x, y, w, h, r); g.fillStyle(fill, a); g.fillRoundedRect(x + 1.5, y + 1.5, w - 3, h - 3, Math.max(1, r - 1.5)); }
+  else { g.fillStyle(fill, a); g.fillRoundedRect(x, y, w, h, r); }
 }
 export function panel(scene, parent, x, y, w, h, fill = C.panel, border = C.line, a = 1) { const g = scene.add.graphics(); box(g, x - w / 2, y - h / 2, w, h, fill, border, a); if (parent) parent.add(g); return g; }
 // Generic tappable. cb fires on release inside. o.drag: don't fire if the finger moved (lists).
 export function tap(scene, obj, w, h, cb, o = {}) {
-  obj.setSize(w, h); obj.setInteractive({ useHandCursor: true });
+  const base = obj.scaleX;
+  // w, h are design units on screen. An image's hit box is in its own texels, centred on the frame.
+  if (obj.type === 'Image') obj.setInteractive({ hitArea: new Phaser.Geom.Rectangle(obj.frame.realWidth / 2 - w / base / 2, obj.frame.realHeight / 2 - h / base / 2, w / base, h / base), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
+  else { obj.setSize(w, h); obj.setInteractive({ useHandCursor: true }); }
   let down = null;
-  obj.on('pointerdown', p => { if (performance.now() < (G.lockUntil || 0)) return; down = { x: p.x, y: p.y }; if (!o.noScale) obj.setScale((o.base || 1) * 0.95); });
-  obj.on('pointerout', () => { down = null; if (!o.noScale) obj.setScale(o.base || 1); });
-  obj.on('pointerup', p => { if (!o.noScale) obj.setScale(o.base || 1); if (down && Math.hypot(p.x - down.x, p.y - down.y) < 12 * scene.m.S) { down = null; cb(p); } down = null; });
+  obj.on('pointerdown', p => { if (performance.now() < (G.lockUntil || 0)) return; down = { x: p.x, y: p.y }; if (!o.noScale) obj.setScale(base * 0.95); });
+  obj.on('pointerout', () => { down = null; if (!o.noScale) obj.setScale(base); });
+  obj.on('pointerup', p => { if (!o.noScale) obj.setScale(base); if (down && Math.hypot(p.x - down.x, p.y - down.y) < 12 * scene.m.S) { down = null; cb(p); } down = null; });
   return obj;
 }
 export function btn(scene, parent, x, y, w, h, label, cb, o = {}) {
   const c = scene.add.container(x, y), g = scene.add.graphics();
   const fill = o.fill === undefined ? C.panel2 : o.fill, border = o.border === undefined ? C.hi : o.border;
-  g.fillStyle(C.ink, 0.9); g.fillRect(-w / 2 + 2, -h / 2 + 3, w - 2, h);
+  g.fillStyle(C.ink, 0.7); g.fillRoundedRect(-w / 2 + 1, -h / 2 + 2.5, w - 1, h, Math.min(5, h / 2));
   box(g, -w / 2, -h / 2, w, h, fill, border);
-  g.fillStyle(0xffffff, 0.08); g.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, Math.max(2, h * 0.3));
+  g.fillStyle(0xffffff, 0.07); g.fillRoundedRect(-w / 2 + 2.5, -h / 2 + 2.5, w - 5, Math.max(2, h * 0.36), Math.min(3.5, h * 0.18));
   c.add(g);
   if (o.icon) { const ic = img(scene, c, label ? -w / 2 + 12 : 0, 0, o.icon, o.iconScale || 2, o.iconTint); ic.setOrigin(0.5); }
   c.label = txt(scene, c, o.icon && label ? 8 : 0, -1, label, o.size || 14, o.color || C.text, 0.5, 0.5, { bold: o.bold !== false });
@@ -60,24 +68,24 @@ export function btn(scene, parent, x, y, w, h, label, cb, o = {}) {
 export function clear(scene) { scene.tweens.killAll(); if (scene.root) scene.root.destroy(true); scene.root = null; scene.modals = 0; }
 export function bar(scene, parent, x, y, w, h, frac, color, bg = 0x0d0b1a) { const g = scene.add.graphics(); g.fillStyle(bg, 1); g.fillRect(x, y, w, h); g.fillStyle(color, 1); g.fillRect(x + 1, y + 1, Math.max(0, (w - 2) * Math.max(0, Math.min(1, frac))), h - 2); if (parent) parent.add(g); return g; }
 
-// a creature portrait: sprite on a tile in its rarity colour, star pips, level
+// a creature portrait: sprite on a tile in its rarity colour, with its star pips
 export function monTile(scene, parent, x, y, mon, size = 44, o = {}) {
   const c = scene.add.container(x, y), sp = getSpecies(mon.sp), g = scene.add.graphics(), frame = G.atlas.mon(mon), f = G.atlas.frames[frame];
   box(g, -size / 2, -size / 2, size, size, o.fill ?? 0x1c1a34, o.border ?? RARITY_C[sp.cost]); g.fillStyle(ELEM[sp.elem].c, 0.18); g.fillRect(-size / 2 + 2, -size / 2 + 2, size - 4, size - 4);
   c.add(g);
-  const sc = Math.min((size - 8) / f.w, (size - 10) / f.h, size / 16 * 0.9); c.add(scene.add.image(0, 2, 'atlas', frame).setScale(Math.max(1, Math.floor(sc * 2) / 2)));
-  for (let k = 0; k < mon.star; k++) c.add(scene.add.image(-size / 2 + 6 + k * 7, -size / 2 + 6, 'atlas', 'star').setScale(1).setTint(mon.star === 3 ? 0xffd24d : mon.star === 2 ? 0xdfe8f2 : 0xb08a5a));
-  if (!o.noLvl) c.add(txt(scene, null, size / 2 - 3, size / 2 - 2, 'L' + mon.lvl, 9, C.text, 1, 1));
-  c.add(scene.add.image(size / 2 - 6, -size / 2 + 6, 'atlas', ELEM[sp.elem].icon).setTint(ELEM[sp.elem].c));
-  if (mon.aspect) c.add(scene.add.image(size / 2 - 6, -size / 2 + 15, 'atlas', ELEM[mon.aspect].icon).setTint(ELEM[mon.aspect].c));
-  if (mon.shiny) c.add(scene.add.image(-size / 2 + 6, size / 2 - 6, 'atlas', 'star').setTint(0xff8ad8));
+  const ik = Math.max(0.7, Math.min(1.25, size / 44)), io = 1.5 + 4.5 * ik;        // corner badges keep their share of the tile
+  img(scene, c, 0, 2, frame, Math.min((size - 8) / (f.w / f.s), (size - 10) / (f.h / f.s), size / 16 * 0.9));
+  for (let k = 0; k < mon.star; k++) img(scene, c, -size / 2 + io + k * 7 * ik, -size / 2 + io, 'star', ik, mon.star === 3 ? 0xffd24d : mon.star === 2 ? 0xdfe8f2 : 0xb08a5a);
+  img(scene, c, size / 2 - io, -size / 2 + io, ELEM[sp.elem].icon, ik, ELEM[sp.elem].c);
+  if (mon.aspect) img(scene, c, size / 2 - io, -size / 2 + io + 8.5 * ik, ELEM[mon.aspect].icon, ik, ELEM[mon.aspect].c);
+  if (mon.shiny) img(scene, c, -size / 2 + io, size / 2 - io, 'star', ik, 0xff8ad8);
   if (parent) parent.add(c); c.sz = size; return c;
 }
 export const monName = mon => { const sp = getSpecies(mon.sp); return (mon.shiny ? '✦ ' : '') + (mon.aspect ? ELEM[mon.aspect].name + ' ' : '') + spName(sp, mon.star); };
 export function traitChip(scene, parent, x, y, trait, count, tierIdx, o = {}) {
   const D = TRAIT[trait], c = scene.add.container(x, y), g = scene.add.graphics(), on = tierIdx >= 0, w = o.w || 50;
   box(g, 0, -9, w, 18, on ? 0x2a2650 : 0x17152a, on ? D.c : 0x3a3658, on ? 1 : 0.85); c.add(g);
-  c.add(scene.add.image(9, 0, 'atlas', D.icon).setTint(on ? D.c : 0x7a769a));
+  img(scene, c, 9, 0, D.icon, 1.2, on ? D.c : 0x7a769a);
   c.add(txt(scene, null, 18, 0, o.label ?? String(count), 11, on ? C.text : C.dim, 0, 0.5, { bold: on }));
   if (parent) parent.add(c); return c;
 }

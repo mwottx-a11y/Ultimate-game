@@ -47,11 +47,12 @@ function wings(g, cx, y, k, size) {
 }
 function crest(g, cx, y, k, s) { g.next(); for (let i = -1; i <= 1; i++) g.tri(cx + i * k * 0.08 - 1, y, cx + i * k * 0.08 + 1, y, cx + i * k * 0.12, y - k * (0.1 + 0.04 * s) * (i === 0 ? 1.3 : 1), 3); }
 function pattern(g, cx, k, type, r) {
-  if (type === 'stripes') g.over(1, (x, y) => (y % 3 === 0 && Math.abs(x - cx) > k * 0.06 && y > k * 0.25 ? 2 : 0));
-  else if (type === 'spots') { const pts = []; for (let i = 0; i < 5; i++) pts.push([cx + r.range(-0.26, 0.26) * k, r.range(0.25, 0.8) * k]); g.over(1, (x, y) => (pts.some(p => Math.hypot(p[0] - x, p[1] - y) < 1.1) ? 2 : 0)); }
-  else if (type === 'plates') g.over(1, (x, y) => ((y % 4 === 1 && (x + (y >> 2)) % 2 === 0 && y > k * 0.5) ? 2 : 0));
-  else if (type === 'cracks') g.over(1, (x, y) => ((x * 3 + y * 5) % 11 === 0 || (x * 7 - y * 2 + 40) % 13 === 0 ? 6 : (x + y) % 6 === 0 ? 2 : 0));
-  else if (type === 'stars') g.over(1, (x, y) => ((x * 13 + y * 7) % 17 === 0 ? 6 : 0));
+  // (xi, yi) is the art unit, (x, y) the exact spot: the second pair is what keeps a pattern smooth
+  if (type === 'stripes') g.over(1, (xi, yi, x, y) => { const d = Math.abs(x - cx), v = (((y + 0.035 * d * d) % 3) + 3) % 3; return y > k * 0.25 && d > k * 0.05 && Math.abs(v - 1.5) < Math.min(0.55, (d - k * 0.05) * 0.4) ? 2 : 0; });
+  else if (type === 'spots') { const pts = []; for (let i = 0; i < 5; i++) pts.push([cx + r.range(-0.26, 0.26) * k, r.range(0.25, 0.8) * k, r.range(0.8, 1.3)]); g.over(1, (xi, yi, x, y) => (pts.some(p => Math.hypot(p[0] - x, (p[1] - y) * 1.15) < p[2]) ? 2 : 0)); }
+  else if (type === 'plates') g.over(1, (xi, yi, x, y) => { if (y < k * 0.5) return 0; const row = Math.floor(y / 2.4), u = (x + (row % 2) * 1.5) / 3, fx = (u - Math.floor(u)) * 3 - 1.5, fy = y - row * 2.4; return Math.abs(Math.hypot(fx, fy - 0.2) - 1.5) < 0.28 && fy > 0.5 ? 2 : 0; });
+  else if (type === 'cracks') { g.over(1, (xi, yi, x, y) => { const a = (((x + y * 0.8 + 1.2 * Math.sin(y * 0.7)) % 6) + 6) % 6, b = (((x * 0.7 - y + 1.1 * Math.sin(x * 0.9) + 40) % 7) + 7) % 7; return a < 0.5 || b < 0.42 ? 2 : 0; }); g.over(1, (x, y) => ((x * 3 + y * 5) % 11 === 0 || (x * 7 - y * 2 + 40) % 13 === 0 ? 6 : 0), true); }
+  else if (type === 'stars') g.over(1, (x, y) => ((x * 13 + y * 7) % 17 === 0 ? 6 : 0), true);
 }
 
 const PLAN = {
@@ -119,9 +120,9 @@ const PLAN = {
     if (L.crest || L.tail === 'flame') { g.next().ell(cx, hy - k * 0.26, k * 0.08, k * 0.12, 3); g.ell(cx, hy - k * 0.22, k * 0.04, k * 0.07, 6); g.set(cx + 1, hy - k * 0.4, 3); }
     horns(g, cx, hy - k * 0.2, k * 0.18, k, L.horns && s >= 2 ? 2 : 0, s);
     g.next().ell(cx, hy, bw, k * 0.26, 1); g.rect(cx - bw, hy, bw * 2 + 1, k * 0.36, 1);
-    for (let x = Math.floor(cx - bw); x <= cx + bw; x++) { const d = Math.round(1.6 + 1.6 * Math.sin(x * 1.6 + s)); for (let j = 0; j < d; j++) g.erase(x, Math.round(hy + k * 0.36) - j); }
+    g.cut((x, y) => y > hy + k * 0.36 - 1.3 - 1.5 * Math.sin(x * 1.6 + s));
     for (const sg of [-1, 1]) g.next().ell(cx + sg * (bw + 1.2), hy + k * 0.12, 1.6 + s * 0.4, 1.3 + s * 0.3, 1);
-    g.over(1, (x, y) => (y > hy + k * 0.2 && (x + y) % 2 === 0 ? 2 : 0));
+    g.over(1, (xi, yi, x, y) => (y > hy + k * 0.21 + 0.5 * Math.sin(x * 1.6 + s + 1.5) ? 2 : 0));
     eyes(g, cx, hy - k * 0.03, k * 0.11, L.eyes || 'dot', s);
     if (s >= 2) g.ell(cx, hy + k * 0.12, 1.2, 1 + s * 0.3, 5);
     return { head: [cx, hy], fly: 1 };
@@ -148,7 +149,7 @@ const PLAN = {
     if (s >= 2) g.next().ell(cx, k * 0.4, k * (0.15 + 0.04 * s), k * 0.17, 1);
     g.next().rect(cx - k * 0.1, hy, Math.round(k * 0.2) + 1, k * 0.44, 1);
     g.over(1, (x, y) => (Math.abs(x - cx) < k * 0.055 && y > hy + k * 0.12 && y < k * 0.68 && Math.round(y) % 2 === 0 ? 2 : 0));
-    g.over(1, (x, y) => (y > k * 0.7 && (Math.round(x) + Math.round(y)) % 4 === 0 ? 2 : 0));
+    g.over(1, (x, y) => (y > k * 0.7 && (x + y) % 4 === 0 ? 2 : 0), true);
     if (L.crest) crest(g, cx, hy - k * 0.1, k, s);
     horns(g, cx, hy - k * 0.1, k * 0.14, k, L.horns && s >= 2 ? 2 : 0, s);
     g.next().ell(cx, hy, k * 0.18, k * 0.14, 1);
@@ -161,7 +162,7 @@ const PLAN = {
     for (const sg of [-1, 1]) { g.next().tri(cx + sg * k * 0.14, k * 0.62, cx + sg * k * (0.38 + 0.03 * s), k * (0.46 - 0.03 * s), cx + sg * k * 0.3, k * 0.74, 2); if (s >= 2) g.tri(cx + sg * k * 0.14, k * 0.74, cx + sg * k * 0.4, k * 0.8, cx + sg * k * 0.24, k * 0.88, 2); }
     for (const sg of [-1, 1]) g.next().ell(cx + sg * k * 0.13, k * 0.9, k * 0.08, k * 0.05, 1);
     g.next().ell(cx, hy, k * 0.24, k * 0.23, 1);
-    g.over(1, (x, y) => (y > hy + k * 0.1 && (Math.round(x) + Math.round(y)) % 3 === 0 ? 2 : 0));
+    g.over(1, (x, y) => (y > hy + k * 0.1 && (x + y * 2) % 4 === 0 ? 2 : 0), true);
     // what grows on top: a sprout, then a bud, then a bloom
     g.next().line(cx, hy - k * 0.2, cx, hy - k * 0.34, 2, 1.4);
     if (s === 1) { g.ell(cx - 2, hy - k * 0.36, 2, 1.2, 2); g.ell(cx + 2, hy - k * 0.38, 2, 1.2, 2); }
@@ -187,7 +188,7 @@ const PLAN = {
     if (L.spikes && s >= 2) for (let i = -2; i <= 2; i++) g.next().tri(cx + i * k * 0.1 - 1, hy - k * 0.14, cx + i * k * 0.1 + 1, hy - k * 0.14, cx + i * k * 0.12, hy - k * 0.3 + Math.abs(i) * 1.2, 3);
     g.next().ell(cx, k * 0.72, k * (0.3 + 0.01 * s), k * 0.2, 1);
     g.next().ell(cx, hy, k * 0.24, k * 0.22, 1);
-    g.over(1, (x, y) => (y > k * 0.76 && (Math.round(x) + Math.round(y)) % 2 === 0 ? 2 : 0));
+    g.over(1, (xi, yi, x, y) => (y > k * 0.79 + 0.45 * Math.sin(x * 1.3) ? 2 : 0));
     for (const sg of [-1, 1]) if (s >= 2) g.next().ell(cx + sg * k * 0.33, k * 0.74, k * 0.06, k * 0.09, 1);
     g.ell(cx - k * 0.1, hy - k * 0.12, 1.3, 1, 4);
     eyes(g, cx, hy - k * 0.01, k * 0.11, L.eyes || 'cute', s);
@@ -199,7 +200,7 @@ const PLAN = {
 
 // -> { w, h, data, fly } for one form of a species. o: { aspect: elem, shiny }
 export function drawCreature(sp, star, o = {}) {
-  const N = SIZE[star], g = new Px(N + 2, N + 2), r = rng((sp.seed ^ 0x51ed) >>> 0), L = sp.look || {};
+  const N = SIZE[star], g = new Px(N + 2, N + 2, 6), r = rng((sp.seed ^ 0x51ed) >>> 0), L = sp.look || {};
   const info = (PLAN[sp.plan] || PLAN.blob)(g, N, L, star, r) || {};
   if (L.pattern && L.pattern !== 'belly') pattern(g, (N - 1) / 2, N, L.pattern, r);
   let col = sp.col.slice();

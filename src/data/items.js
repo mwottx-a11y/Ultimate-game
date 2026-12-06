@@ -49,7 +49,7 @@ export const POWERS = {
   guardian: { name: "Guardian's Vow", d: 'At the start, shields adjacent allies for 25% of its max health.' },
   reaper: { name: 'Reaper\'s Toll', d: 'On a kill: +30 mana and heals 15% health.' },
   frozenheart: { name: 'Frozen Heart', d: 'Foes beside it are chilled by 30%.' },
-  stormcaller: { name: 'Stormcaller', d: 'Every 4th attack calls lightning for 160 magic damage and a brief stun.' },
+  stormcaller: { name: 'Stormcaller', d: 'Every 4th attack calls lightning for heavy magic damage (more with each star) and a brief stun.' },
   midas: { name: 'Midas Paw', d: 'Kills have a 35% chance to drop 1 gold (up to 3 a battle).' },
   twin: { name: 'Mirror Shard', d: 'Enters battle with a half-strength reflection of itself.' },
   laststand: { name: 'Last Stand', d: 'Below 35% health, takes 45% less damage.' },

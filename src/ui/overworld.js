@@ -1,6 +1,6 @@
 // The overworld: walk a zone, meet what lives there. All rules are in sim/run.js; this is the walking and the windows.
 import Phaser from 'phaser';
-import { G, C, makeRoot, clear, txt, btn, box, tap, monTile, monName, traitChip, toast, toCss } from './kit.js';
+import { G, C, makeRoot, clear, txt, img, btn, box, tap, monTile, monName, traitChip, toast, toCss } from './kit.js';
 import { sheet, confirm, monCard, itemRow, itemCard, partyScreen, pickMon, relicCard, WIDE } from './panels.js';
 import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle } from './common.js';
 import { optionsSheet } from './title.js';
@@ -34,6 +34,8 @@ export class WorldScene extends Phaser.Scene {
     if (data.fresh) this.banner(zoneTitle(run), BIOMES[run.z.biome].elems.map(e => ELEM[e].name).join(' and ') + ' creatures live here');
     else if (data.retreat) toast(this, 'You fall back to camp', C.red);
     else if (data.rankUp) toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan);
+    // the warden has fallen: say so, and offer the way on at once (the gate also answers a tap, or the button)
+    if (data.cleared && !run.over) this.time.delayedCall(450, () => { const g = this.views.find(v => v.kind === 'warden'); if (g && !this.modals) this.portal(g); });
     if (run.over) this.time.delayedCall(300, () => endRun(this, run));
   }
   view(e) {
@@ -50,7 +52,10 @@ export class WorldScene extends Phaser.Scene {
   tapAt(css) {
     const w = G.world.unproject(css.x, css.y), m = this.map; let best = null, bd = 9;
     // tapped on something? walk up to it
-    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; const d = Math.hypot(v.dx - w.x, v.dy - 0.5 - w.z); if (d < 1.1 && d < bd) { bd = d; best = { x: Math.round(v.dx), y: Math.round(v.dy) }; } }
+    let hit = null;
+    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; const d = Math.min(Math.hypot(v.dx - w.x, v.dy - 0.5 - w.z), Math.hypot(v.dx - w.x, v.dy - w.z)); if (d < 1.3 && d < bd) { bd = d; hit = v; best = { x: Math.round(v.dx), y: Math.round(v.dy) }; } }
+    // a tap on something always counts, even when you are already standing beside it
+    if (hit) { hit.cool = false; if (this.dist(hit) < RANGE[hit.kind]) { G.audio.sfx('ui'); return; } }
     if (!best) { bd = 9; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = Math.round(w.x) + dx, y = Math.round(w.z) + dy; if (x < 0 || y < 0 || x >= m.w || y >= m.h || !walkable(m.t[y * m.w + x])) continue; const d = Math.hypot(x - w.x, y - w.z); if (d < bd) { bd = d; best = { x, y }; } } }
     if (!best) return;
     const sx = Math.round(this.px), sy = Math.round(this.py), path = findPath(m, sx, sy, best.x, best.y);
@@ -106,10 +111,11 @@ export class WorldScene extends Phaser.Scene {
     this.hudC = this.add.container(0, 0); r.add(this.hudC); this.hud();
     btn(this, r, m.left + 54, m.UH - m.bot - 24, 92, 36, 'PARTY', () => partyScreen(this, this.run, { onChange: () => { syncMix(this.run); this.hud(); } }), { icon: 'paw', size: 13 });
     btn(this, r, m.UW - m.right - 32, m.UH - m.bot - 24, 44, 36, '', () => this.pause(), { icon: 'gear', iconScale: 2 });
-    this.song = txt(this, r, m.cx + 22, m.UH - m.bot - 14, '', 10, C.dim); this.songIc = this.add.image(0, m.UH - m.bot - 14, 'atlas', 'note').setTint(0xff5ccd); r.add(this.songIc);
+    if (this.run.z.clear) btn(this, r, m.cx, m.top + 50, 150, 30, 'TRAVEL ON', () => { const g = this.views.find(v => v.kind === 'warden'); if (g) this.portal(g); }, { fill: 0x2a4a30, border: 0xa7f070, size: 13 });
+    this.song = txt(this, r, m.cx + 22, m.UH - m.bot - 14, '', 10, C.dim); this.songIc = img(this, null, 0, m.UH - m.bot - 14, 'note', 1, 0xff5ccd); r.add(this.songIc);
     // minimap: the whole journey, left to right
     const mp = this.map, k = 2, mx = m.UW - m.right - mp.w * k - 8, my = m.top + 38, g = this.add.graphics(); r.add(g); this.mini = { x: mx, y: my, k };
-    g.fillStyle(0x0d0b1a, 0.55); g.fillRect(mx - 2, my - 2, mp.w * k + 4, mp.h * k + 4);
+    g.fillStyle(0x0d0b1a, 0.6); g.fillRoundedRect(mx - 4, my - 4, mp.w * k + 8, mp.h * k + 8, 5);
     const B = BIOMES[this.run.z.biome];
     for (let y = 0; y < mp.h; y++) for (let x = 0; x < mp.w; x++) { const t = mp.t[y * mp.w + x]; if (!walkable(t)) continue; g.fillStyle(t === T.PATH ? B.path : t === T.TALL ? B.tall : B.g1, 0.9); g.fillRect(mx + x * k, my + y * k, k, k); }
     this.dots = this.add.graphics(); r.add(this.dots); this.tickHud();
@@ -118,9 +124,9 @@ export class WorldScene extends Phaser.Scene {
     const c = this.hudC, m = this.m, run = this.run; c.removeAll(true);
     const g = this.add.graphics(); g.fillStyle(0x0d0b1a, 0.6); g.fillRect(0, 0, m.UW, m.top + 30); c.add(g);
     let x = m.left + 12; const y = m.top + 15, x1 = m.UW - m.right - 10;
-    for (let i = 0; i < run.maxHearts; i++) { c.add(this.add.image(x, y, 'atlas', 'heart').setScale(1.5).setTint(i < run.hearts ? 0xff5c7a : 0x3a3658)); x += 13; }
-    x += 8; c.add(this.add.image(x, y, 'atlas', 'coin').setScale(1.5).setTint(0xffcd75)); txt(this, c, x + 10, y, String(run.gold), 14, C.gold, 0, 0.5, { bold: true });
-    const total = run.charms.twine + run.charms.silver + run.charms.star; x += 44; c.add(this.add.image(x, y, 'atlas', 'charm0').setScale(1.5)); txt(this, c, x + 11, y, String(total), 13, C.text, 0, 0.5);
+    for (let i = 0; i < run.maxHearts; i++) { c.add(img(this, null, x, y, 'heart', 1.5, i < run.hearts ? 0xff5c7a : 0x3a3658)); x += 13; }
+    x += 8; c.add(img(this, null, x, y, 'coin', 1.5, 0xffcd75)); txt(this, c, x + 10, y, String(run.gold), 14, C.gold, 0, 0.5, { bold: true });
+    const total = run.charms.twine + run.charms.silver + run.charms.star; x += 44; c.add(img(this, null, x, y, 'charm0', 1.5)); txt(this, c, x + 11, y, String(total), 13, C.text, 0, 0.5);
     // tamer level: it is also how many creatures may fight
     x += 44; const max = run.rank >= TUNE.maxRank;
     txt(this, c, x, y, `LV ${run.rank}`, 13, C.cyan, 0, 0.5, { bold: true });
@@ -130,15 +136,15 @@ export class WorldScene extends Phaser.Scene {
     txt(this, c, x1, m.top + 10, zoneTitle(run), 12, C.text, 1, 0.5, { bold: true });
     txt(this, c, x1, m.top + 23, run.z.clear ? 'the gate is open' : `${left} wild · warden waits to the east`, 9, run.z.clear ? C.green : C.dim, 1, 0.5);
     // relics, small, under the bar
-    run.relics.slice(0, 14).forEach((id, i) => { const R = RELICS[id], ic = this.add.image(m.left + 14 + i * 18, m.top + 44, 'atlas', R.icon).setScale(1.5).setTint(R.tint || 0xffcd75); c.add(ic); tap(this, ic, 18, 18, () => relicCard(this, id), { base: 1.5 }); });
+    run.relics.slice(0, 14).forEach((id, i) => { const R = RELICS[id], ic = img(this, null, m.left + 14 + i * 18, m.top + 44, R.icon, 1.5, R.tint || 0xffcd75); c.add(ic); tap(this, ic, 18, 18, () => relicCard(this, id)); });
   }
   tickHud() {
     if (!this.song || !this.song.active) return;
     const s = G.audio.info() || 'tap to wake the band'; if (s !== this.song.text) { this.song.setText(s); this.songIc.x = this.song.x - this.song.width / 2 - 8; }
     const d = this.dots, mi = this.mini; if (!d) return; d.clear();
     const col = { pack: 0xff8a5c, rival: 0xff5c7a, chest: 0xffcd75, shrine: 0x73eff6, camp: 0xffa04d, warden: 0xff5ccd };
-    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; d.fillStyle(v.kind === 'warden' && v.done ? 0xa7f070 : col[v.kind], 1); const s2 = v.kind === 'warden' || v.kind === 'camp' ? 4 : 3; d.fillRect(mi.x + v.dx * mi.k - s2 / 2 + 1, mi.y + v.dy * mi.k - s2 / 2 + 1, s2, s2); }
-    d.fillStyle(0xffffff, 1); d.fillRect(mi.x + this.px * mi.k - 1, mi.y + this.py * mi.k - 1, 4, 4);
+    for (const v of this.views) { if (v.done && v.kind !== 'warden' && v.kind !== 'camp') continue; d.fillStyle(v.kind === 'warden' && v.done ? 0xa7f070 : col[v.kind], 1); d.fillCircle(mi.x + (v.dx + 0.5) * mi.k, mi.y + (v.dy + 0.5) * mi.k, v.kind === 'warden' || v.kind === 'camp' ? 2.6 : 1.9); }
+    d.fillStyle(0x0d0b1a, 1); d.fillCircle(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 3.2); d.fillStyle(0xffffff, 1); d.fillCircle(mi.x + (this.px + 0.5) * mi.k, mi.y + (this.py + 0.5) * mi.k, 2.3);
   }
   banner(title, sub) {
     const m = this.m, c = this.add.container(0, 0); this.root.add(c); c.setDepth(40);
@@ -179,7 +185,7 @@ export class WorldScene extends Phaser.Scene {
   chest(v) {
     const run = this.run, res = openChest(run, v.e); G.audio.sfx('chest'); G.world.burst(v.dx, v.dy, 0xffcd75, 24, { spd: 3, up: 3 }); G.world.haptic(20);
     const s = sheet(this, 'TREASURE', { h: 150 + res.loot.length * 34, onClose: () => { this.hud(); keep(run); } });
-    const bits = [`+${res.gold} gold`, `+${res.charms} Twine Charm${res.charms > 1 ? 's' : ''}`]; if (res.silver) bits.push('+1 Silver Charm'); if (res.root) bits.push('+1 Sweetroot');
+    const bits = [`+${res.gold} gold`, `+${res.charms} Twine Charm${res.charms > 1 ? 's' : ''}`]; if (res.silver) bits.push('+1 Silver Charm');
     txt(this, s.c, s.cx, s.y + 12, bits.join('  ·  '), 12, C.gold, 0.5, 0.5, { wrap: s.w - 8 });
     res.loot.forEach((it, i) => itemRow(this, s.c, s.x, s.y + 36 + i * 34, s.w, it, () => itemCard(this, it)));
     btn(this, s.c, s.cx, s.y + s.h - 20, 140, 34, 'TAKE IT ALL', () => s.close(), { fill: 0x2a4a30, border: 0xa7f070, sfx: 'coin' });
@@ -192,10 +198,10 @@ export class WorldScene extends Phaser.Scene {
     boons.forEach((b, i) => {
       const B = BOONS[b.id], x = s.x + i * (cw + 8), y = s.y + 20, g = this.add.graphics(), R = b.relic ? RELICS[b.relic] : null, can = (!B.can || B.can(run)) && (!B.pick || run.party.some(B.pick));
       box(g, x, y, cw, ch, 0x16142c, 0x4a4670); s.c.add(g);
-      s.c.add(this.add.image(x + 24, y + 28, 'atlas', R ? R.icon : B.icon).setScale(3).setTint(R ? R.tint || 0xffcd75 : 0x9af4ff));
+      s.c.add(img(this, null, x + 24, y + 28, R ? R.icon : B.icon, 3, R ? R.tint || 0xffcd75 : 0x9af4ff));
       txt(this, s.c, x + 48, y + 28, R ? `${B.name}:\n${R.name}` : b.elem ? `${B.name}:\n${ELEM[b.elem].name}` : B.name, 13, C.gold, 0, 0.5, { bold: true, wrap: cw - 54 });
       txt(this, s.c, x + 10, y + 58, R ? R.d : B.d, 11, C.text, 0, 0, { wrap: cw - 20 });
-      const take = mon => { const res = takeBoon(run, e, b, mon && mon.uid); if (!res) return; s.close(); G.audio.sfx('levelup'); G.world.flash(0x9af4ff, 0.5); G.world.burst(v.dx, v.dy, 0x9af4ff, 30, { spd: 3, up: 4 }); syncMix(run); this.hud(); keep(run); if (res.merges && res.merges.length) celebrate(this, run, res.merges); else if (res.item) itemCard(this, res.item); else toast(this, B.name, C.cyan); };
+      const take = mon => { const res = takeBoon(run, e, b, mon && mon.uid); if (!res) return; s.close(); G.audio.sfx('levelup'); G.world.flash(0x9af4ff, 0.5); G.world.burst(v.dx, v.dy, 0x9af4ff, 30, { spd: 3, up: 4 }); syncMix(run); this.hud(); keep(run); if (res.merges && res.merges.length) celebrate(this, run, res.merges); else if (res.item) itemCard(this, res.item); else toast(this, res.rankUp ? `Level ${run.rank}! Field ${teamCap(run)} creatures` : B.name, C.cyan); };
       btn(this, s.c, x + cw / 2, y + ch - 24, cw - 24, 32, can ? 'TAKE' : 'CANNOT', () => (B.pick ? pickMon(this, run, B.name, B.pick, take, { note: B.d }) : take(null)), { fill: 0x203a4a, border: 0x73eff6, size: 13 }).setDisabled(!can);
     });
     btn(this, s.c, s.cx, s.y + s.h - 16, 120, 28, 'LATER', () => s.close(), { size: 12 });
@@ -221,12 +227,11 @@ export class WorldScene extends Phaser.Scene {
     sh.items.forEach((it, i) => { if (it) itemRow(this, c, L.x, y + i * 32, L.w, it, () => itemCard(this, it, [{ label: `BUY ${TUNE.itemPrice[it.rar]}g`, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', cb: () => { if (!shop.item(run, i)) { G.audio.sfx('deny'); toast(this, 'Not enough gold', C.red); } redo(); } }]), { right: TUNE.itemPrice[it.rar] + 'g' }); else { const g = this.add.graphics(); box(g, L.x, y + i * 32, L.w, 30, 0x141226, 0x2a2844); c.add(g); txt(this, c, L.cx, y + i * 32 + 15, 'sold', 10, '#3a3658'); } });
     // right: supplies and training
     y = s.y + 44;
-    const cell = (i, label, sub, price, icon, tint, cb, off) => { const bw = (R.w - 16) / 3, x = R.x + bw / 2 + (i % 3) * (bw + 8), yy = y + Math.floor(i / 3) * 78; const b = btn(this, c, x, yy, bw, 38, `${price}g`, () => { if (cb() === false || cb.failed) G.audio.sfx('deny'); redo(); }, { size: 13, icon, iconScale: 2, iconTint: tint, fill: 0x2a2650, sfx: 'buy' }); b.setDisabled(off || run.gold < price); txt(this, c, x, yy + 27, label, 10, C.text); if (sub) txt(this, c, x, yy - 26, sub, 9, C.dim); };
+    const cell = (i, label, sub, price, icon, tint, cb, off) => { const top = i < 3, bw = top ? (R.w - 16) / 3 : (R.w - 8) / 2, x = R.x + bw / 2 + (top ? i : i - 3) * (bw + 8), yy = y + (top ? 0 : 78); const b = btn(this, c, x, yy, bw, 38, `${price}g`, () => { if (cb() === false || cb.failed) G.audio.sfx('deny'); redo(); }, { size: 13, icon, iconScale: 2, iconTint: tint, fill: 0x2a2650, sfx: 'buy' }); b.setDisabled(off || run.gold < price); txt(this, c, x, yy + 27, label, 10, C.text); if (sub) txt(this, c, x, yy - 26, sub, 9, C.dim); };
     CHARMS.forEach((ch, i) => cell(i, ch.name, `have ${run.charms[ch.id]}`, ch.price, ch.icon, undefined, () => shop.charm(run, ch.id)));
-    cell(3, 'Sweetroot (+1 lvl)', `have ${run.roots}`, TUNE.rootPrice, 'sweetroot', undefined, () => shop.root(run));
-    cell(4, 'Mend a heart', `${run.hearts}/${run.maxHearts}`, TUNE.healPrice, 'heart', 0xff5c7a, () => shop.heal(run), run.hearts >= run.maxHearts);
+    cell(3, 'Mend a heart', `${run.hearts}/${run.maxHearts}`, TUNE.healPrice, 'heart', 0xff5c7a, () => shop.heal(run), run.hearts >= run.maxHearts);
     const maxed = run.rank >= TUNE.maxRank;
-    cell(5, `Train (+${TUNE.xpBuy} XP)`, maxed ? 'max level' : `LV ${run.rank}: ${run.xp}/${TUNE.rankNeed[run.rank]}`, TUNE.xpPrice, 'arrow', 0x73eff6, () => { const up = shop.xp(run); if (up > 0) { G.audio.sfx('levelup'); toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan); } return up >= 0; }, maxed);
+    cell(4, `Train (+${TUNE.xpBuy} tamer XP)`, maxed ? 'max level' : `LV ${run.rank}: ${run.xp}/${TUNE.rankNeed[run.rank]}`, TUNE.xpPrice, 'arrow', 0x73eff6, () => { const up = shop.xp(run); if (up > 0) { G.audio.sfx('levelup'); toast(this, `Level ${run.rank}! Field ${teamCap(run)} creatures`, C.cyan); } return up >= 0; }, maxed);
     // what the camp stocks depends on your level, as it should
     const odds = TUNE.shopOdds[Math.max(0, Math.min(TUNE.shopOdds.length - 1, run.rank - 3 + (run.zi >= 2 ? 1 : 0)))]; let ox = R.x;
     txt(this, c, R.x, s.y + 172, maxed ? 'STOCK AT YOUR LEVEL' : 'STOCK AT YOUR LEVEL (train for rarer creatures)', 9, C.dim, 0, 0.5);

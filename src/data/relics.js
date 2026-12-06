@@ -56,7 +56,7 @@ export const RELICS = {
   purist: { name: "Purist's Seal", d: 'If your whole team shares an element: +30% damage and health.', icon: 'r_seal' },
   catalyst: { name: 'Catalyst', d: 'Your burns, chills and stuns last 50% longer.', icon: 'r_flask' },
   underdog: { name: 'Underdog', d: 'One-star creatures gain 35% health and Attack.', icon: 'r_pup' },
-  nursery: { name: 'Nursery', d: 'Creatures you befriend arrive 2 levels higher.', icon: 'r_egg' },
+  nursery: { name: 'Nursery', d: 'Creatures you befriend arrive holding an item.', icon: 'r_egg' },
   compass: { name: 'Wild Compass', d: 'Every zone has one more anomaly and one more chest.', icon: 'r_compass' },
 };
 for (const e of ELEMS) RELICS['ban_' + e] = { name: ELEM[e].name + ' Banner', d: `Your team counts as having 1 more ${ELEM[e].name} creature.`, icon: 'r_banner', tint: ELEM[e].c, emblem: e };
@@ -71,11 +71,11 @@ export const META = [
   { id: 'pouch', name: 'Charm Pouch', d: '+2 starting charms per rank.', max: 3, cost: r => 30 + 30 * r },
   { id: 'voice', name: 'Gentle Voice', d: '+5% befriending chance per rank.', max: 4, cost: r => 40 + 40 * r },
   { id: 'luck', name: "Finder's Luck", d: 'Loot is rarer, more with each rank.', max: 5, cost: r => 40 + 40 * r },
-  { id: 'mentor', name: 'Mentor', d: 'Your starter begins 1 level higher per rank.', max: 3, cost: r => 50 + 50 * r },
+  { id: 'mentor', name: 'Mentor', d: '+1 starting tamer XP per rank: a third creature sooner.', max: 3, cost: r => 50 + 50 * r },
   { id: 'bench', name: 'Bigger Wagon', d: '+1 bench slot per rank.', max: 2, cost: r => 80 + 120 * r },
   { id: 'bank', name: 'Savings', d: '+1 interest cap per rank.', max: 2, cost: r => 100 + 100 * r },
   { id: 'scout', name: 'Scouting', d: '+1 starter to choose from per rank.', max: 2, cost: r => 60 + 90 * r },
   { id: 'heirloom', name: 'Heirloom', d: 'Start each expedition with a random relic.', max: 1, cost: () => 400 },
   { id: 'pedigree', name: 'Pedigree', d: 'Your starter begins with a second quirk.', max: 1, cost: () => 150 },
-  { id: 'cellar', name: 'Root Cellar', d: '+1 starting Sweetroot per rank.', max: 3, cost: r => 40 + 50 * r },
+  { id: 'cellar', name: 'Silver Stash', d: '+1 starting Silver Charm per rank.', max: 3, cost: r => 40 + 50 * r },
 ];

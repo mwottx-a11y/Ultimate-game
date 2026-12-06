@@ -1,5 +1,5 @@
 // Things every scene needs: the band follows the team, runs end the same way, evolutions get a fanfare.
-import { G, C, txt, btn, modal, monTile, monName, panel } from './kit.js';
+import { G, C, txt, img, btn, modal, monTile, monName, panel } from './kit.js';
 import { sheet } from './panels.js';
 import { fielded, renownFor, TUNE } from '../sim/run.js';
 import { getSpecies, spName } from '../data/species.js';
@@ -12,7 +12,7 @@ import { BIOMES } from '../sim/zone.js';
 export function syncMix(run, o = {}) {
   const w = {}; let best = null, bv = 0;
   for (const m of fielded(run)) {
-    const sp = getSpecies(m.sp), v = sp.cost * m.star * (1 + 0.03 * m.lvl);
+    const sp = getSpecies(m.sp), v = sp.cost * m.star;
     w[sp.elem] = (w[sp.elem] || 0) + v; if (m.aspect) w[m.aspect] = (w[m.aspect] || 0) + v * 0.5; if (sp.anomaly) w.mod = (w.mod || 0) + v * 0.6;
     if (v > bv) { bv = v; best = sp.elem; }
   }
@@ -26,14 +26,14 @@ export function keep(run) { if (run && !run.over) saveRun(run); }
 export function celebrate(scene, run, merges, done) {
   const list = (merges || []).slice(), next = () => {
     const mg = list.shift(); if (!mg) { if (done) done(); return; }
-    const mon = run.party.find(m => m.uid === mg.uid) || { sp: mg.sp, star: mg.star, lvl: 1 }, sp = getSpecies(mg.sp), m = scene.m;
+    const mon = run.party.find(m => m.uid === mg.uid) || { sp: mg.sp, star: mg.star }, sp = getSpecies(mg.sp), m = scene.m;
     const c = modal(scene, { dim: 0.8, depth: 90 }), col = ELEM[sp.elem];
     G.audio.sfx('fuse'); G.world.flash(col.c, 0.5); G.world.haptic(40);
-    const rays = scene.add.image(m.cx, m.UH * 0.42, 'atlas', 'glow').setScale(14).setTint(col.c).setAlpha(0.5); c.add(rays);
-    scene.tweens.add({ targets: rays, scale: 17, alpha: 0.25, duration: 700, yoyo: true, repeat: -1 });
+    const rays = img(scene, null, m.cx, m.UH * 0.42, 'glow', 14, col.c).setAlpha(0.5); c.add(rays);
+    scene.tweens.add({ targets: rays, scale: 17 * rays.u, alpha: 0.25, duration: 700, yoyo: true, repeat: -1 });
     txt(scene, c, m.cx, m.UH * 0.42 - 104, mg.star === 3 ? 'FINAL FORM!' : 'EVOLVED!', 30, C.gold, 0.5, 0.5, { bold: true });
-    const spr = scene.add.image(m.cx, m.UH * 0.42, 'atlas', G.atlas.mon(mon)).setScale(1); c.add(spr);
-    scene.tweens.add({ targets: spr, scale: 5, duration: 420, ease: 'Back.Out' });
+    const spr = img(scene, null, m.cx, m.UH * 0.42, G.atlas.mon(mon), 1); c.add(spr);
+    scene.tweens.add({ targets: spr, scale: 5 * spr.u, duration: 420, ease: 'Back.Out' });
     txt(scene, c, m.cx, m.UH * 0.42 + 84, spName(sp, mg.star), 22, col.css, 0.5, 0.5, { bold: true });
     txt(scene, c, m.cx, m.UH * 0.42 + 106, '★'.repeat(mg.star) + '  three became one', 13, C.dim);
     btn(scene, c, m.cx, Math.min(m.UH - m.bot - 26, m.UH * 0.42 + 150), 150, 38, 'WONDERFUL', () => { c.close(); next(); }, { fill: 0x2a4a30, border: 0xa7f070 });

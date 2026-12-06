@@ -7,7 +7,7 @@ import { getSpecies, abilityText } from '../data/species.js';
 import { RARITIES, BASE, POWERS, itemLines, sellValue, CHARMS } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
 import { monStats, abScale, monTraits } from '../sim/battle.js';
-import { teamCap, benchCap, fielded, benched, equip, unequip, sellItem, release, monValue, useRoot, autoEquip, xpNeed, traitsOf, TUNE } from '../sim/run.js';
+import { teamCap, benchCap, fielded, benched, equip, unequip, sellItem, release, monValue, autoEquip, traitsOf, TUNE } from '../sim/run.js';
 
 export const WIDE = 620, CARD = 344;
 // A titled sheet over everything. Returns { c, x, y, w, h, close }: fill c inside the given box.
@@ -28,7 +28,7 @@ export function sheet(scene, title, o = {}) {
 export function itemRow(scene, parent, x, y, w, it, cb, o = {}) {
   const R = RARITIES[it.rar], c = scene.add.container(x, y), g = scene.add.graphics();
   box(g, 0, 0, w, 30, 0x1c1a34, o.sel ? 0xffffff : R.c, 1); c.add(g);
-  c.add(scene.add.image(15, 15, 'atlas', BASE[it.base].icon).setScale(2).setTint(R.c));
+  c.add(img(scene, null, 15, 15, BASE[it.base].icon, 2, R.c));
   c.add(txt(scene, null, 30, 9, it.name.slice(0, Math.floor((w - 60) / 6.4)), 12, R.css, 0, 0.5, { bold: true }));
   c.add(txt(scene, null, 30, 21, itemLines(it).slice(0, 2).join(' · ').slice(0, Math.floor((w - 36) / 4.9)), 9, C.dim, 0, 0.5));
   if (o.right) c.add(txt(scene, null, w - 6, 9, o.right, 11, C.gold, 1, 0.5));
@@ -38,7 +38,7 @@ export function itemRow(scene, parent, x, y, w, it, cb, o = {}) {
 }
 export function itemCard(scene, it, actions = []) {
   const R = RARITIES[it.rar], lines = itemLines(it), s = sheet(scene, it.name, { h: 110 + lines.length * 17 + (actions.length ? 44 : 0), color: R.css, border: R.c });
-  s.c.add(scene.add.image(s.x + 18, s.y + 18, 'atlas', BASE[it.base].icon).setScale(4).setTint(R.c));
+  s.c.add(img(scene, null, s.x + 18, s.y + 18, BASE[it.base].icon, 4, R.c));
   txt(scene, s.c, s.x + 44, s.y + 10, `${R.name} ${BASE[it.base].name}`, 12, R.css, 0, 0.5);
   txt(scene, s.c, s.x + 44, s.y + 26, `Item level ${it.ilvl}`, 10, C.dim, 0, 0.5);
   let y = s.y + 46; lines.forEach((l, i) => { const t = txt(scene, s.c, s.x + 4, y, l, 12, l[0] === '★' ? C.gold : i === 0 ? C.text : C.cyan, 0, 0, { wrap: s.w - 8 }); y += Math.max(17, t.height + 3); });
@@ -46,10 +46,10 @@ export function itemCard(scene, it, actions = []) {
   actions.forEach((a, i) => btn(scene, s.c, s.x + bw / 2 + i * (bw + 8), s.y + s.h - 18, bw, 32, a.label, () => { s.close(); a.cb(); }, { fill: a.fill, border: a.border, size: 13, sfx: a.sfx }));
   return s;
 }
-export function relicCard(scene, id) { const R = RELICS[id], s = sheet(scene, R.name, { h: 130 }); s.c.add(scene.add.image(s.x + 18, s.y + 20, 'atlas', R.icon).setScale(4).setTint(R.tint || 0xffcd75)); txt(scene, s.c, s.x + 44, s.y + 6, R.d, 12, C.text, 0, 0, { wrap: s.w - 50 }); return s; }
+export function relicCard(scene, id) { const R = RELICS[id], s = sheet(scene, R.name, { h: 130 }); s.c.add(img(scene, null, s.x + 18, s.y + 20, R.icon, 4, R.tint || 0xffcd75)); txt(scene, s.c, s.x + 44, s.y + 6, R.d, 12, C.text, 0, 0, { wrap: s.w - 50 }); return s; }
 export function traitCard(scene, trait, count) {
   const D = TRAIT[trait], Tt = TRAITS[trait], el = !!ELEM[trait], s = sheet(scene, D.name, { w: 440, h: 96 + Tt.n.length * 36 + (el ? 34 : 0), color: D.css, border: D.c });
-  s.c.add(scene.add.image(s.x + 14, s.y + 12, 'atlas', D.icon).setScale(3).setTint(D.c));
+  s.c.add(img(scene, null, s.x + 14, s.y + 12, D.icon, 3, D.c));
   txt(scene, s.c, s.x + 34, s.y + 12, `${traitKind(trait)} · ${count} fielded (twins count once)`, 11, C.dim, 0, 0.5);
   Tt.n.forEach((n, i) => { const on = count >= n, live = on && (i === Tt.n.length - 1 || count < Tt.n[i + 1]); txt(scene, s.c, s.x + 4, s.y + 32 + i * 36, `(${n})`, 13, on ? D.css : C.dim, 0, 0, { bold: true }); txt(scene, s.c, s.x + 34, s.y + 32 + i * 36, Tt.d(Tt.v[i], i), 11, live ? C.text : C.dim, 0, 0, { wrap: s.w - 40 }); });
   if (el) { const y = s.y + s.h - 28; txt(scene, s.c, s.x + 4, y, 'Strong against ' + preyOf(trait).map(e => ELEM[e].name).join(' and '), 11, C.green, 0, 0.5); txt(scene, s.c, s.x + 4, y + 15, 'Weak against ' + predatorsOf(trait).map(e => ELEM[e].name).join(' and '), 11, C.red, 0, 0.5); }
@@ -69,10 +69,10 @@ export function monCard(scene, mon, o = {}) {
   const c = s.c, L = s.L, R = s.R, redo = () => { s.close(); if (o.onChange) o.onChange(); monCard(scene, mon, o); }, tr = monTraits(mon), team = run ? traitsOf(run) : null;
   // left: who it is
   monTile(scene, c, L.x + 34, s.y + 34, mon, 64);
-  txt(scene, c, L.x + 76, s.y + 8, `Level ${mon.lvl} · ${RARITY_NAME[sp.cost]}${sp.anomaly ? ' · Anomaly' : ''}`, 11, C.dim, 0, 0.5);
-  if (own) { const g = scene.add.graphics(); g.fillStyle(0x0d0b1a); g.fillRect(L.x + 76, s.y + 18, 120, 5); g.fillStyle(0x73eff6); g.fillRect(L.x + 77, s.y + 19, 118 * Math.min(1, mon.xp / xpNeed(mon)), 3); c.add(g); }
-  traitRow(scene, c, L.x + 76, s.y + 38, tr, { w: 66, count: t => (team && team[t] ? team[t].count : 0) });
-  txt(scene, c, L.x + 76, s.y + 58, tr.length === 1 ? 'One trait: it fights harder alone.' : tr.length >= MAX_TRAITS ? 'Three traits: no room for another.' : 'Two traits: room for one more.', 9, C.dim, 0, 0.5);
+  txt(scene, c, L.x + 76, s.y + 8, `${RARITY_NAME[sp.cost]}${sp.anomaly ? ' anomaly' : ''} · ${['', 'first form', 'second form', 'final form'][mon.star]}`, 11, C.dim, 0, 0.5);
+  txt(scene, c, L.x + 76, s.y + 22, mon.star >= 3 ? 'Fully evolved.' : own ? `Evolves when you own three (${run.party.filter(p => p.sp === mon.sp && p.star === mon.star).length}/3).` : 'Three of a kind evolve.', 9, mon.star >= 3 ? C.gold : C.dim, 0, 0.5);
+  traitRow(scene, c, L.x + 76, s.y + 42, tr, { w: 66, count: t => (team && team[t] ? team[t].count : 0) });
+  txt(scene, c, L.x + 76, s.y + 60, tr.length === 1 ? 'One trait: it fights harder alone.' : tr.length >= MAX_TRAITS ? 'Three traits: no room for another.' : 'Two traits: room for one more.', 9, C.dim, 0, 0.5);
   const rows = [['Health', st.hp], ['Attack', Math.round(st.ad)], ['Speed', st.as.toFixed(2)], ['Range', st.range], ['Armor', Math.round(st.armor)], ['Ward', Math.round(st.ward)], ['Power', '+' + Math.round(st.ap)], ['Crit', Math.round(st.crit) + '%']];
   rows.forEach(([k, v], i) => { const x = L.x + 4 + (i % 4) * (L.w / 4), y = s.y + 82 + Math.floor(i / 4) * 30; txt(scene, c, x, y, k, 9, C.dim, 0, 0.5); txt(scene, c, x, y + 12, String(v), 13, C.text, 0, 0.5, { bold: true }); });
   let y = s.y + 146;
@@ -90,9 +90,8 @@ export function monCard(scene, mon, o = {}) {
     y += 34;
   }
   if (own) {
-    const bw = (R.w - 8) / 2, by = s.y + s.h - 18;
-    btn(scene, c, R.x + bw / 2, by, bw, 32, `SWEETROOT ×${run.roots}`, () => { if (useRoot(run, mon.uid)) { G.audio.sfx('levelup'); redo(); } }, { size: 12, fill: 0x3a2a20, border: 0xff9a6a }).setDisabled(run.roots <= 0);
-    btn(scene, c, R.x + bw * 1.5 + 8, by, bw, 32, `RELEASE +${monValue(mon)}g`, () => confirm(scene, `Release ${monName(mon)}?`, `It returns to the wild. You gain ${monValue(mon)} gold and keep its items.`, () => { release(run, mon.uid); G.audio.sfx('coin'); s.close(); if (o.onChange) o.onChange(); }), { size: 12, fill: 0x3a2040, border: 0xff5c7a }).setDisabled(run.party.length <= 1);
+    const bw = R.w * 0.6, by = s.y + s.h - 18;
+    btn(scene, c, R.x + R.w - bw / 2, by, bw, 32, `RELEASE +${monValue(mon)}g`, () => confirm(scene, `Release ${monName(mon)}?`, `It returns to the wild. You gain ${monValue(mon)} gold and keep its items.`, () => { release(run, mon.uid); G.audio.sfx('coin'); s.close(); if (o.onChange) o.onChange(); }), { size: 12, fill: 0x3a2040, border: 0xff5c7a }).setDisabled(run.party.length <= 1);
   }
   return s;
 }
@@ -131,10 +130,9 @@ export function partyScreen(scene, run, o = {}) {
   const list = Object.entries(tr).sort((a, b) => b[1].tier - a[1].tier || b[1].count - a[1].count).slice(0, 10), cwid = (L.w - 12) / 5;
   list.forEach(([t, v], i) => { const n = TRAITS[t].n, ch = traitChip(scene, c, L.x + (i % 5) * (cwid + 3), y + 8 + Math.floor(i / 5) * 21, t, v.count, v.tier, { w: cwid, label: `${v.count}/${n[Math.min(n.length - 1, v.tier + 1)]}` }); const z = scene.add.zone(cwid / 2, 0, cwid, 18); ch.add(z); tap(scene, z, cwid, 18, () => traitCard(scene, t, v.count), { noScale: true }); });
   y += Math.max(1, Math.ceil(list.length / 5)) * 21 + 8;
-  let cxp = L.x + 10; for (const ch of CHARMS) { c.add(scene.add.image(cxp, y + 8, 'atlas', ch.icon).setScale(1.5)); txt(scene, c, cxp + 10, y + 8, '×' + run.charms[ch.id], 11, C.text, 0, 0.5); cxp += 48; }
-  c.add(scene.add.image(cxp, y + 8, 'atlas', 'sweetroot').setScale(1.5)); txt(scene, c, cxp + 10, y + 8, '×' + run.roots, 11, C.text, 0, 0.5);
+  let cxp = L.x + 10; for (const ch of CHARMS) { c.add(img(scene, null, cxp, y + 8, ch.icon, 1.5)); txt(scene, c, cxp + 10, y + 8, '×' + run.charms[ch.id], 11, C.text, 0, 0.5); cxp += 48; }
   y += 24;
-  run.relics.slice(0, 12).forEach((id, i) => { const Rl = RELICS[id], ic = scene.add.image(L.x + 12 + i * 24, y + 10, 'atlas', Rl.icon).setScale(2).setTint(Rl.tint || 0xffcd75); c.add(ic); tap(scene, ic, 22, 22, () => relicCard(scene, id), { base: 2 }); });
+  run.relics.slice(0, 12).forEach((id, i) => { const Rl = RELICS[id], ic = img(scene, null, L.x + 12 + i * 24, y + 10, Rl.icon, 2, Rl.tint || 0xffcd75); c.add(ic); tap(scene, ic, 22, 22, () => relicCard(scene, id)); });
   // the bag
   txt(scene, c, R.x, s.y + 8, `BAG ${run.bag.length}`, 11, C.dim, 0, 0.5);
   btn(scene, c, R.x + R.w - 54, s.y + 8, 108, 22, 'EQUIP BEST', () => { autoEquip(run); G.audio.sfx('pick'); redo(); }, { size: 11 });

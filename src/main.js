@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/700.css';
+import '@fontsource/nunito/latin-600.css';
+import '@fontsource/nunito/latin-800.css';
 import { buildAtlas } from './gfx/sprites.js';
 import { World } from './gfx/world.js';
 import { Audio } from './music/audio.js';
@@ -8,22 +8,23 @@ import { Conductor } from './conductor.js';
 import { loadSave, save, persist, codexSeen, codexCaught } from './save.js';
 import { hooks } from './sim/run.js';
 import { getSpecies } from './data/species.js';
-import { G } from './ui/kit.js';
+import { G, FONT } from './ui/kit.js';
 import { TitleScene } from './ui/title.js';
 import { WorldScene } from './ui/overworld.js';
 import { BattleScene } from './ui/battle.js';
 
 async function boot() {
   loadSave();
-  const atlas = G.atlas = buildAtlas();
+  // the font first: the atlas draws its damage digits in it
+  try { await Promise.all([document.fonts.load('16px Nunito'), document.fonts.load('bold 16px Nunito')]); } catch (e) { /* the system font will do */ }
+  const atlas = G.atlas = buildAtlas(document, FONT);
   G.world = new World(document.getElementById('three'), atlas, save.opts);
   G.audio = new Audio(save.opts);
   G.cond = new Conductor(G.audio);
   hooks.seen = (sp, star) => { codexSeen(sp, star, getSpecies(sp).anomaly ? getSpecies(sp).names : null); };
   hooks.caught = (sp, star) => { if (codexCaught(sp, star, getSpecies(sp).anomaly ? getSpecies(sp).names : null) && G.run) G.run.stats.newSpecies++; persist(); };
-  try { await Promise.all([document.fonts.load('16px "Pixelify Sans"'), document.fonts.load('bold 16px "Pixelify Sans"')]); } catch (e) { /* fall back to monospace */ }
 
-  const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = () => Math.min(window.devicePixelRatio || 1, 3);           // the HUD is drawn at the screen's own resolution
   class Boot extends Phaser.Scene {
     constructor() { super('boot'); }
     create() {
@@ -36,7 +37,7 @@ async function boot() {
   const game = new Phaser.Game({
     type: Phaser.WEBGL, parent: 'ui', transparent: true, banner: false,
     scale: { mode: Phaser.Scale.NONE, width: Math.round(window.innerWidth * dpr()), height: Math.round(window.innerHeight * dpr()), zoom: 1 / dpr() },
-    render: { pixelArt: true, antialias: false, powerPreference: 'high-performance' },
+    render: { pixelArt: false, antialias: true, roundPixels: false, powerPreference: 'high-performance' },
     input: { activePointers: 3 }, audio: { noAudio: true }, scene: [Boot, TitleScene, WorldScene, BattleScene],
   });
   G.game = game; window.WILD = G;                                  // debug / test handle
