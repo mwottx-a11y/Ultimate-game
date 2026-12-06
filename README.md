@@ -9,6 +9,7 @@ team on a hex board and let them fight on the beat while a generative band plays
 |---|---|
 | ![title](docs/title.png) | ![overworld](docs/world.png) |
 | ![placing a team](docs/prep.png) | ![battle](docs/battle.png) |
+| ![party and bag](docs/party.png) | ![recipes](docs/recipes.png) |
 
 It is laid out for landscape. Upright it still runs, shrunk, and asks you to turn the phone.
 
@@ -203,25 +204,37 @@ make the three decisions before a fight. Treat these as a yardstick, not as huma
 
 | policy | what it does before each fight | expeditions won | lands cleared |
 |---|---|---|---|
-| careless | anyone, holding anything, standing anywhere | 0% of 200 | 1.2 |
-| autopilot | the AUTO and EQUIP BEST buttons, nothing more | 20% of 400 | 2.4 |
-| careful | starts from AUTO, keeps any change that wins more rehearsals | 41% of 80 | 3.5 |
+| careless | anyone, standing anywhere, components handed out (and so forged) at random | 2% of 200 | 1.4 |
+| autopilot | the AUTO button, and each creature forging the item of its own trade | 16% of 400 | 2.3 |
+| careful | starts from that, keeps any change that wins more rehearsals | 44% of 80 | 3.5 |
+
+The autopilot here forges; the game's AUTO button does not (it places the team and hands out what already
+exists), so pressing AUTO and nothing else does worse than the middle row.
+
+An expedition hands out about 29 components (4 in the first land, 6 in each later one), which is 13 or 14
+finished items by the last Warden for a team of eight with sixteen paws. The plain bots never raise a
+three-star. One that befriends and buys another of what it already owns before anything new (`COLLECT=1`)
+has one in about a third to a half of the expeditions that reach the last land, and wins no more often for it.
 
 `tools/levers.mjs` isolates each decision. It takes 120 fights from bot expeditions, scales each enemy until
 AUTO wins half of them, then changes one decision and leaves the other two on AUTO:
 
 | decision | careless | AUTO | searched |
 |---|---|---|---|
-| who fights | 18% | 47% | 72% |
-| who holds what | 31% (no items at all: 2%) | 48% | 62% |
-| where they stand | 46% (front and back swapped: 28%) | 48% | 75% |
+| who fights | 17% | 51% | 75% |
+| who holds what | 45% (no items at all: 9%) | 55% | 74% |
+| where they stand | 42% (front and back swapped: 36%) | 53% | 75% |
 
-AUTO places about as well as chance, and a considered placement is worth the most of the three.
+The three are now worth about the same. 'Who holds what' moves finished items between holders; it does not
+re-forge them, so the choice of recipe, which is the larger half of the item decision, is not in that number.
 
-Enemy strength comes from composition first (numbers close to yours, more evolved creatures in later lands,
-held items) and then a per-land trim, `TUNE.foeMul`, fitted by `tools/tune.mjs` so that an autopilot given
+Enemy strength comes from composition first (numbers close to yours, more stars in later lands, finished
+items on tamers: as many as the land's number for a rival, one more for a Warden) and then a per-land trim, `TUNE.foeMul`, fitted by `tools/tune.mjs` so that an autopilot given
 nine hearts wins nearly every fight in the first land (95% of packs, 90% of rivals, 85% of the Warden) and
 after that about 80% of packs, 70% of rivals and 60% of Wardens. It
 is fitted with nine hearts rather than the game's five so that late lands suit the teams a better-than-
-autopilot player brings there, not only the autopilot's luckiest runs. The trim sits between 0.55 and 1.26
-except for the second Warden (1.5), and enemy cards show the resulting numbers.
+autopilot player brings there, not only the autopilot's luckiest runs. The trim sits between 0.73 and 0.93
+after the first land (0.53 to 0.66 in it) except for the second land's rivals (1.23), and enemy cards show
+the resulting numbers. Since stars can no longer be found, foes carry fewer of them than they used to: about
+one creature in four has two stars in the second land and one in two by the fifth, three stars are rare, and
+a Warden's own creature is a two-star.

@@ -57,19 +57,21 @@ function makeRoom(run, mon) {
   if (!c || monPower(c) > monPower(mon)) return false;
   release(run, c.uid); return true;
 }
-function befriend(run, res) {
+// collect: a tamer who is after stars takes another of what they already have before something new
+const owned = (run, m) => run.party.filter(x => x.sp === m.sp).reduce((a, x) => a + [0, 1, 3, 9][x.star], 0);
+function befriend(run, res, collect) {
   let n = run.relics.includes('duet') ? 2 : 1;
-  const list = res.catchables.slice().sort((a, b) => (wouldMerge(run, b) ? 10 : 0) + getSpecies(b.sp).cost + b.star * 2 - ((wouldMerge(run, a) ? 10 : 0) + getSpecies(a.sp).cost + a.star * 2));
+  const want = m => (wouldMerge(run, m) ? 10 : 0) + getSpecies(m.sp).cost + (collect ? 4 * Math.min(8, owned(run, m)) : 0), list = res.catchables.slice().sort((a, b) => want(b) - want(a));
   for (const m of list) {
     if (n <= 0) break; if (!makeRoom(run, m)) continue;
     for (let t = 0; t < 3; t++) { const charm = run.charms.star > 0 && getSpecies(m.sp).cost >= 4 ? 'star' : run.charms.silver > 0 && getSpecies(m.sp).cost >= 3 ? 'silver' : run.charms.twine > 0 ? 'twine' : null; if (!charm) break; const c = tryCatch(run, m, charm, t); if (c && c.ok) { n--; break; } }
   }
 }
-function camp(run) {
+function camp(run, collect) {
   if (!run.z.shop) rollShop(run);
   for (let pass = 0; pass < 3; pass++) {
     const s = run.z.shop;
-    s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });
+    s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (collect && owned(run, m) && run.gold >= monPrice(m)) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });
     if (run.charms.twine < 3) shop.charm(run, 'twine');
     if (run.hearts < run.maxHearts - 1 && run.gold >= 12) shop.heal(run);
     if (GEAR.forge && s.items[0] && run.gold >= TUNE.forge.partPrice + 6) shop.item(run, 0);
@@ -77,7 +79,7 @@ function camp(run) {
     if (run.gold >= 16) shop.reroll(run); else break;
   }
 }
-// o: { asc, policy, hearts (override, to study the curve without runs ending), zones (stop after), onFight(run, e), onResult(run, e, res, ticks), onZone(run) }
+// o: { asc, policy, collect (go after stars: prefer another of a species already owned), hearts (override, to study the curve without runs ending), zones (stop after), onFight(run, e), onResult(run, e, res, ticks), onZone(run) }
 export function playRun(seed, o = {}) {
   const run = newRun({ seed, asc: o.asc || 0 }), r = rng(mix32(seed, 4242)), policy = o.policy || 'auto';
   if (o.hearts) run.hearts = run.maxHearts = o.hearts;
@@ -88,15 +90,15 @@ export function playRun(seed, o = {}) {
   };
   let safety = 0;
   while (!run.over && safety++ < 40) {
-    const z = run.z, order = z.ents.filter(e => e.kind !== 'camp' && e.kind !== 'warden').sort((a, b) => a.x - b.x); let k = 0; camp(run);
+    const z = run.z, order = z.ents.filter(e => e.kind !== 'camp' && e.kind !== 'warden').sort((a, b) => a.x - b.x); let k = 0; camp(run, o.collect);
     for (const e of order) {
-      if (run.over) break; if (++k === Math.ceil(order.length / 2)) camp(run);
+      if (run.over) break; if (++k === Math.ceil(order.length / 2)) camp(run, o.collect);
       if (e.kind === 'chest') { const res = openChest(run, e); if (res.choice) { const lead = fielded(run).sort((a, b) => monPower(b) - monPower(a))[0], cls = getSpecies(lead.sp).cls; let bi = 0; res.choice.forEach((it, i) => { if (itemFit(it, cls) > itemFit(res.choice[bi], cls)) bi = i; }); takeChoice(run, bi); } }
       else if (e.kind === 'shrine') { const boons = shrineBoons(run, e), b = boons.find(x => !BOONS[x.id].can || BOONS[x.id].can(run)) || boons[0]; const P = BOONS[b.id].pick, tgt = P ? fielded(run).filter(P).sort((a, c) => monPower(c) - monPower(a))[0] : null; if (!P || tgt) takeBoon(run, e, b, tgt && tgt.uid); }
-      else { let res = fight(e), tries = 0; while (!res.win && !run.over && tries++ < (e.kind === 'rival' ? (o.hearts ? 2 : 99) : 1)) res = fight(e); if (res.win && e.kind === 'pack') befriend(run, res); }
+      else { let res = fight(e), tries = 0; while (!res.win && !run.over && tries++ < (e.kind === 'rival' ? (o.hearts ? 2 : 99) : 1)) res = fight(e); if (res.win && e.kind === 'pack') befriend(run, res, o.collect); }
     }
     if (run.over) break;
-    camp(run);
+    camp(run, o.collect);
     const w = z.ents.find(e => e.kind === 'warden'); let res = fight(w), n = 0; while (!res.win && !run.over && n++ < (o.hearts ? 3 : 99)) res = fight(w);
     if (run.over) break;
     if (res.win) takeRelic(run, res.relics[0]); else if (!o.hearts) break;      // (studying the curve: walk on regardless)
