@@ -35,6 +35,10 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
    bring home (lands crossed, fights won, evolutions, species new to the codex), and trades them for kit that
    every later expedition sets out with. Each win unlocks the next Ascension.
 
+An expedition **saves itself** until it ends: on every change, every few seconds while you walk, and whenever
+the game is put away or closed. Come back and CONTINUE picks up where you stood, with a relic or a befriending
+you had not yet settled offered again. Closing in the middle of a fight returns you to just before it.
+
 ## Three decisions win a fight
 
 Fights are tuned so that an even one is decided by you, not by a stat check. `tools/levers.mjs` measures it:
@@ -99,12 +103,23 @@ them changing one decision at a time. See *Balance* below for the numbers.
 
 ## How it is built
 
-- **three.js** draws the world (instanced billboard sprites over a shader ground, bloom, a final grade pass)
-  at the screen's own resolution (capped at 2x and about three megapixels; the battery saver drops it to 1x);
+- **three.js** draws the world at the screen's own resolution (capped at 2x and about three megapixels; the
+  battery saver drops it to 1x): instanced billboard sprites that throw their own shadows, a battle board and
+  bench built from real six-sided blocks, a ground shaded as flat triangles, bloom and a final grade pass.
   **Phaser 3** draws the HUD and menus on a transparent canvas above it and owns input. Both share one
-  procedurally painted 2048-pixel atlas: sprites are described as shapes on a coarse grid, rasterised four to
-  eight times finer with anti-aliased edges, then cel-shaded and outlined. Text is set in Nunito, bundled. There are no image or audio assets: every sprite is
-  generated and every sound is synthesised with WebAudio on the device.
+  procedurally painted 2048-pixel atlas.
+- **The look is faceted, not rounded.** Sprites are described as shapes on a coarse grid and rasterised many
+  times finer, but every shape is a small solid with flat faces (an 'ellipse' is a cut stone of eight or ten
+  sides, a box is bevelled, a triangle is a low pyramid), each face takes one tone from a lamp up and to the
+  left, parts in front drop a hard shadow on those behind, and the whole gets one thin outline. Icons are
+  hard-edged with cut corners, panels and buttons are flat plates with two corners cut, and text is set in
+  Chakra Petch (bundled) with a hard drop shadow. There are no image or audio assets: every sprite is generated
+  and every sound is synthesised with WebAudio on the device.
+- **Creature art can be replaced a form at a time.** Every creature frame is made in one place
+  (`atlas.monSp` in `src/gfx/sprites.js`) and drawn into the world in one place (`World.mon` in
+  `src/gfx/world.js`). A PNG dropped in `art/creatures/` as `<species>_<form>.png` is used instead of the drawn
+  sprite everywhere that creature appears, which is how renders of 3-D models come in; see
+  `art/creatures/README.md`.
 - `src/sim/` is DOM-free and deterministic (seeded): `battle.js` (the auto-battler), `run.js` (the
   expedition: zones, catching, merging, shop, loot, relics), `zone.js` (map generation and pathfinding).
 - `src/music/` is the generative music engine (song form, genre blending, DJ-style mixer, synth voices).

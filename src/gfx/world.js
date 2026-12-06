@@ -228,7 +228,7 @@ export class World {
     const sh = this.shakeA; this.shakeA = Math.max(0, sh - dt * 2.4); this.flashA = Math.max(0, this.flashA - dt * 2.2);
     this.center.set(cx, 0, cz); if (snap) this.camPos.copy(this.center); else this.camPos.lerp(this.center, 1 - Math.exp(-dt * 8));
     const sx = (Math.random() - 0.5) * sh * 0.5, sz = (Math.random() - 0.5) * sh * 0.5;
-    this.cam.position.set(this.camPos.x + sx, dist * Math.sin(tilt), this.camPos.z + dist * Math.cos(tilt) + sz); this.cam.lookAt(this.camPos.x + sx, 0, this.camPos.z + sz); this.cam.updateMatrixWorld();
+    this.cam.position.set(this.camPos.x + sx, dist * Math.sin(tilt), this.camPos.z + dist * Math.cos(tilt) + sz); this.cam.lookAt(this.camPos.x + sx, 0, this.camPos.z + sz); this.cam.updateMatrixWorld(); { const e = this.cam.matrixWorld.elements; this.upY = e[5]; this.upZ = e[6]; }   // which way is up on the screen: sprites stand along it
     const u = this.gu; u.uCenter.value.copy(this.camPos); u.uTime.value = this.t; u.uBeat.value = beat;
     for (const q of [this.main, this.add, this.dec, this.blocks]) q.uniforms.uCenter.value.copy(this.camPos);
     this.final.uniforms.uFlash.value.set(this.flashC.r, this.flashC.g, this.flashC.b, this.flashA);
@@ -275,7 +275,7 @@ export class World {
     const sc = size * 12 / 16, fly = f.fly ? 0.18 + 0.07 * Math.sin(this.t * 3 + x * 2) : 0, bob = o.bob ?? 0, sy = o.sy ?? 1, fw = f.w / (PPU * f.s) * sc, h = f.h / (PPU * f.s) * sc;
     const lift = fly + bob + y; this.dec.shade(frame, x + lift * 0.5, z + lift * 0.22, sc, o.flip ?? 1, o.shade ?? 0.62);
     this.main.spr(frame, x, y + fly + bob, z, sc, o.col ?? 0xffffff, o.flash ?? 0, o.flip ?? 1, sy);
-    return h * sy + fly + bob + y;
+    this.monY = fly + bob + y; return h * sy;         // how far off the ground it floats, and how tall it stands on the screen
   }
 
   // ---------- the overworld ----------
@@ -356,7 +356,7 @@ export class World {
     for (const u of v.units) this.unit(u, v);
     for (const l of v.lands || []) { const c = l.team === 1 ? 0xff3355 : 0x5aa2ff, k = 0.8 + 0.08 * Math.sin(t * 6); A.add('ringthin', l.x, 0.075, l.z, k, k, c, 1.3, t * 2, 1); M.spr('c_stalker', l.x, 0.28 + 0.06 * Math.sin(t * 5), l.z, 0.55, c); }
     if (v.drag) { const d = v.drag; A.add('glow', d.x, 0, d.z, 1.6, 1.6, 0xffffff, 0.5, 0, 1); this.mon(d.frame, d.x, 0.35, d.z, d.size * 1.35, { shade: 0.42 }); }
-    if (v.mark) { const k = 1.5 + 0.12 * Math.sin(t * 8); A.add('ringthin', v.mark.x, 0.07, v.mark.z, k, k, 0xff3355, 1.4, t * 3, 1); A.add('ringthin', v.mark.x, 0.08, v.mark.z, k * 0.7, k * 0.7, 0xffffff, 0.8, -t * 3, 1); M.spr('g_bang', v.mark.x, v.mark.top || 1.9, v.mark.z, 0.8, 0xff3355); }
+    if (v.mark) { const k = 1.5 + 0.12 * Math.sin(t * 8); A.add('ringthin', v.mark.x, 0.07, v.mark.z, k, k, 0xff3355, 1.4, t * 3, 1); A.add('ringthin', v.mark.x, 0.08, v.mark.z, k * 0.7, k * 0.7, 0xffffff, 0.8, -t * 3, 1); const mt = v.mark.top || 1.6; M.spr('g_bang', v.mark.x, mt * this.upY, v.mark.z + mt * this.upZ + 0.02, 0.8, 0xff3355); }
     this.motes(0, 0, 14, 12, 22);
     this.drawFx(dt); this.finish();
   }
@@ -368,24 +368,26 @@ export class World {
     if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
     A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
     const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { shade: 0.42, col, flash: u.flash ? 0.45 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
+    // things shown over its head sit where the sprite's top is on the screen (it leans back toward the camera), not straight above its feet
+    const y0 = this.monY, Y = k => y0 + k * this.upY, Z = k => u.z + k * this.upZ;
     if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.7);
     if (u.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1 + u.x; A.add('spark', u.x + Math.cos(a) * 0.42 * size, 0.5 + 0.35 * Math.sin(a * 1.7) + 0.3 * size, u.z + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
-    if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, top + 0.05, u.z + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
+    if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, Y(top + 0.05), Z(top + 0.05) + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
     if (u.burn && Math.random() < 0.15) this.parts.push({ x: u.x + (Math.random() - 0.5) * 0.4, y: 0.6, z: u.z, vx: 0, vy: 1.6, vz: 0, life: 0.3, max: 0.3, color: 0xff7a3d, size: 0.14, grav: 0 });
     if (u.hp == null) {
       // before the fight: its stars, what it holds, and (while you carry a creature) whether that creature beats it
-      if (u.star > 1) for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.24, top + 0.08, u.z + 0.01, 0.42, u.star === 3 ? 0xffd24d : 0xc8d8ea);
-      const gy = top + (u.star > 1 ? 0.34 : 0.1); (u.gear || []).forEach((it, k, a) => { const gx = u.x + (k - (a.length - 1) / 2) * 0.38; M.add('px', gx, gy - 0.03, u.z + 0.012, 0.35, 0.35, 0x0d0b1a); M.spr(it.icon, gx, gy, u.z + 0.014, 0.5, it.c); });
+      if (u.star > 1) for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.24, Y(top + 0.08), Z(top + 0.08) + 0.01, 0.42, u.star === 3 ? 0xffd24d : 0xc8d8ea);
+      const gt = top + (u.star > 1 ? 0.34 : 0.1), gy = Y(gt), gz = Z(gt); (u.gear || []).forEach((it, k, a) => { const gx = u.x + (k - (a.length - 1) / 2) * 0.38; M.add('px', gx, gy - 0.03, gz + 0.012, 0.35, 0.35, 0x0d0b1a); M.spr(it.icon, gx, gy, gz + 0.014, 0.5, it.c); });
       if (u.hint) { const c = u.hint > 0 ? 0x6fe07a : 0xff5c7a, k = 1.25 * size + 0.08 * Math.sin(t * 7); A.add('ringthin', u.x, 0.07, u.z, k, k, c, 1.5, 0, 1); A.add('glow', u.x, 0.05, u.z, 1.8 * size, 1.8 * size, c, 0.5, 0, 1); }
       return;
     }
     // bars: health (with shield), mana, star pips
-    const bw = 0.82 * Math.min(1.4, size), by = top + 0.12, hp = Math.max(0, Math.min(1, u.hp)), shd = Math.min(1 - hp + 0.3, u.shield || 0);
-    M.add('px', u.x, by - 0.02, u.z + 0.01, bw + 0.06, 0.2, 0x0d0b1a);
-    if (hp > 0) M.add('px', u.x - bw / 2 + bw * hp / 2, by, u.z + 0.012, bw * hp, 0.1, u.team === 0 ? 0x6fe07a : 0xff5c7a);
-    if (shd > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, hp) - (hp + shd > 1 ? bw * (hp + shd - 1) : 0) + bw * shd / 2, by, u.z + 0.013, bw * shd, 0.1, 0xf4f4f4);
-    if (u.mana > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, u.mana) / 2, by + 0.11, u.z + 0.012, bw * Math.min(1, u.mana), 0.045, u.mana >= 1 ? 0xffffff : 0x5aa2ff);
-    for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.22, by + 0.18, u.z + 0.01, 0.36, u.star === 3 ? 0xffd24d : u.star === 2 ? 0xc8d8ea : 0xb08a5a);
+    const bw = 0.82 * Math.min(1.4, size), by = Y(top + 0.1), bz = Z(top + 0.1), hp = Math.max(0, Math.min(1, u.hp)), shd = Math.min(1 - hp + 0.3, u.shield || 0);
+    M.add('px', u.x, by - 0.02, bz + 0.01, bw + 0.06, 0.2, 0x0d0b1a);
+    if (hp > 0) M.add('px', u.x - bw / 2 + bw * hp / 2, by, bz + 0.012, bw * hp, 0.1, u.team === 0 ? 0x6fe07a : 0xff5c7a);
+    if (shd > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, hp) - (hp + shd > 1 ? bw * (hp + shd - 1) : 0) + bw * shd / 2, by, bz + 0.013, bw * shd, 0.1, 0xf4f4f4);
+    if (u.mana > 0) M.add('px', u.x - bw / 2 + bw * Math.min(1, u.mana) / 2, by + 0.11, bz + 0.012, bw * Math.min(1, u.mana), 0.045, u.mana >= 1 ? 0xffffff : 0x5aa2ff);
+    for (let k = 0; k < u.star; k++) M.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.22, by + 0.18, bz + 0.01, 0.36, u.star === 3 ? 0xffd24d : u.star === 2 ? 0xc8d8ea : 0xb08a5a);
   }
 
   // ---------- title backdrop: a parade through the first wood ----------
