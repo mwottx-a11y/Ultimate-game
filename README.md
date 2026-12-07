@@ -16,8 +16,8 @@ It is laid out for landscape. Upright it still runs, shrunk, and asks you to tur
 ## The loop
 
 1. **Explore** a hand-sized zone that runs left to right: tap or drag to walk. Wild packs roam the tall grass,
-   rivals guard the road, chests and a shrine hide in side glades, a camp sells supplies, and a Warden bars the
-   gate at the eastern end.
+   rivals guard the road, chests and a shrine hide in side glades, and a Warden bars the gate at the eastern
+   end. The **camp** sells creatures and supplies, and opens from a button wherever you stand.
 2. **Choose, arm and place** your team on your half of a 7×8 hex board (drag up from the bench, tap to
    inspect). **Your tamer level is your team size**: level 2 fields two creatures, level 8 fields eight, and
    eight is the limit. Levels come from battle XP or from training at camp. Creatures themselves have no
@@ -149,6 +149,9 @@ game deals random loot again; a test keeps that path working.
   Fights give experience too (2 for a pack, 3 for a rival, 5 for a Warden), so nobody stays at level 2: a
   tamer who buys no levels is about level 4 after the first land and between 6 and 7 after the last, against
   5 and 8 for one who trains whenever there is gold for it.
+- **The camp's creatures change, free, after every fight**, won or lost. **FREEZE** keeps the ones on show
+  instead, for a tamer who is short of gold or saving for interest; they stay until thawed or until NEW STOCK
+  (2 gold) is paid for, and they come along through the gate. The CAMP button says when there is new stock.
 - **Your first partner is random**: drawn by the expedition's seed at the first land's odds from every
   species of that rarity (44 possible partners), so each expedition starts from a different corner of the
   roster. The *Good Omen* upgrade draws it one or two lands further on.
