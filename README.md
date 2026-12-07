@@ -10,6 +10,7 @@ team on a hex board and let them fight on the beat while a generative band plays
 | ![title](docs/title.png) | ![overworld](docs/world.png) |
 | ![placing a team](docs/prep.png) | ![battle](docs/battle.png) |
 | ![party and bag](docs/party.png) | ![recipes](docs/recipes.png) |
+| ![a trait in focus](docs/focus.png) | ![camp](docs/camp.png) |
 
 It is laid out for landscape. Upright it still runs, shrunk, and asks you to turn the phone.
 
@@ -59,6 +60,26 @@ them changing one decision at a time. See *Balance* below for the numbers.
 - **Where they stand.** Foes strike whoever is nearest. Enemy teams come in different formations (massed in
   the middle, on a flank, split, spread wide), Stalkers leap to the far row at the first beat (the landing cells
   are marked), and lines, blasts, cleaves and stuns all depend on who stands beside whom.
+
+## Reading the board
+
+With sixty species drawn on ten body plans, looks alone do not say what a creature does. So:
+
+- **Every portrait carries its traits in its corners**: stars top left, element top right, **class bottom right**
+  (grey for a Feral creature, whose class is no trait) and tribe bottom left. The border is its rarity.
+- **On the board each creature wears its class on a plate at its feet**, in the fight as well, and before the
+  fight its **name** underneath in its rarity's colour (NAMES turns the names off). Bench slots show class and stars.
+- **One tap reads, two taps open.** Tap any creature, yours or theirs, and a strip under the title gives its
+  name, traits, health, attack and ability; tap another and the strip changes. Tap the same one again, or the
+  strip, for the full card. Tap empty ground to put it away.
+- **Tap a trait** in either column and everyone on the board who carries it is ringed in its colour while the
+  rest stand back, and the strip says what the trait does at your count. Tap again for every tier and a list
+  of your creatures that carry it. A trait that wakes or climbs a tier while you arrange says so.
+- **The camp says what a creature would do for you**: under each one for sale, the trait it would wake or
+  raise on the team you are fielding ("Seer 2!") or else the one it adds to ("Frost 3/4"), and above it how
+  many copies you hold toward its next star.
+- **In the fight a damage meter** down the right ranks your creatures by damage dealt, live.
+- Each class card and creature card says in a line what the class is for (front line, back line, assassin, healer).
 
 ## Stars
 
