@@ -6,10 +6,10 @@ import { syncMix, zoneSong, keep, celebrate, endRun, zoneTitle, relicPick } from
 import { optionsSheet } from './title.js';
 import { befriendSheet } from './battle.js';
 import { mapOf, wardenOf, wardenStar, foeTeam, fielded, teamCap, monPower, rollShop, shop, monPrice, rerollPrice, partyFull, wouldMerge, openChest, shrineBoons, takeBoon, BOONS, nextZone, TUNE, traitsOf, oddsOf, campOdds, prizeOf, foeMul, itemPrice } from '../sim/run.js';
-import { teamTraits } from '../sim/battle.js';
+import { teamTraits, monTraits } from '../sim/battle.js';
 import { T, walkable, findPath, BIOMES } from '../sim/zone.js';
 import { getSpecies } from '../data/species.js';
-import { ELEM, TRAITS, RARITY_NAME, RARITY_CSS } from '../data/core.js';
+import { ELEM, TRAIT, TRAITS, RARITY_NAME, RARITY_CSS, tierOf } from '../data/core.js';
 import { CHARMS, GEAR } from '../data/items.js';
 import { RELICS } from '../data/relics.js';
 
@@ -174,8 +174,8 @@ export class WorldScene extends Phaser.Scene {
   foeRow(c, x, y, w, mons, o = {}) {
     const n = mons.length, cap = w > 400 ? 8 : 5, size = Math.min(52, (w - 4) / Math.max(4, Math.min(n, cap)) - 6), per = Math.min(n, cap), rows = Math.ceil(n / per);
     mons.forEach((mn, i) => { const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), t = monTile(this, c, x + w / 2 + ((i % per) - (inRow - 1) / 2) * (size + 6), y + size / 2 + row * (size + 6), mn, size); tap(this, t, size, size, () => monCard(this, mn, { foe: o.foe })); if (o.hint && wouldMerge(this.run, mn)) txt(this, c, t.x, t.y + size / 2 + 1, 'EVOLVES', 8, C.gold, 0.5, 0.5, { bold: true }); });
-    const tr = teamTraits(mons, []), act = Object.entries(tr).filter(([, v]) => v.tier >= 0).sort((a, b) => b[1].tier - a[1].tier).slice(0, w > 400 ? 8 : 5); let tx = x + w / 2 - act.length * 27;
-    const ty = y + rows * (size + 6) + 14; act.forEach(([t, v]) => { traitChip(this, c, tx, ty, t, v.count, v.tier, { w: 50 }); tx += 54; });
+    const tr = teamTraits(mons, []), act = Object.entries(tr).filter(([, v]) => v.tier >= 0).sort((a, b) => b[1].tier - a[1].tier).slice(0, w > 400 ? 5 : 3); let tx = x + w / 2 - act.length * 46 + 1;
+    const ty = y + rows * (size + 6) + 14; act.forEach(([t, v]) => { const ch = traitChip(this, c, tx, ty, t, v.count, v.tier, { w: 88, label: `${TRAIT[t].name} ${v.count}` }), z = this.add.zone(44, 0, 88, 20); ch.add(z); tap(this, z, 88, 20, () => traitCard(this, t, v.count), { noScale: true }); tx += 92; });
     return rows * (size + 6) + (act.length ? 30 : 4);
   }
   preview(v) {
@@ -224,18 +224,23 @@ export class WorldScene extends Phaser.Scene {
     txt(this, c, s.x + s.w - 34, s.y - 16, `${run.gold} gold`, 14, C.gold, 1, 0.5, { bold: true });
     // left: creatures and gear for sale
     txt(this, c, L.x, s.y + 4, `Level ${run.rank}: up to ${teamCap(run)} fight. Interest: +1 gold per 10 saved.`, 9, C.dim, 0, 0.5);
+    // what buying one would do for the team on the board: the trait it would wake or raise first, else the one it adds to
+    const team = traitsOf(run), onBoard = new Set(fielded(run).map(m => m.sp));
+    const adds = mn => { if (onBoard.has(mn.sp)) return null; let best = null; for (const t of monTraits(mn)) { const n = team[t] ? team[t].count : 0, up = tierOf(t, n + 1) > tierOf(t, n), nx = TRAITS[t].n.find(k => k > n) ?? TRAITS[t].n[TRAITS[t].n.length - 1], sc = (up ? 100 : 0) + (n ? 10 + n : 0); if ((up || n) && (!best || sc > best.sc)) best = { t, sc, up, str: up ? `${TRAIT[t].name} ${n + 1}!` : `${TRAIT[t].name} ${n + 1}/${nx}` }; } return best; };
     sh.mons.forEach((mn, i) => {
       const x = L.x + L.w * (i + 0.5) / 4, y = s.y + 50;
       if (!mn) { const g = this.add.graphics(); box(g, x - 26, y - 26, 52, 52, 0x141226, 0x2a2844); c.add(g); txt(this, c, x, y, 'sold', 10, '#3a3658'); return; }
       const own = run.party.filter(p => p.sp === mn.sp && p.star === mn.star).length, t = monTile(this, c, x, y, mn, 52, { border: own >= 2 ? 0xffd24d : sh.frozen ? 0x73eff6 : undefined }); tap(this, t, 52, 52, () => monCard(this, mn));
-      txt(this, c, x, y + 33, monName(mn).slice(0, 12), 10, C.text);
-      if (own) txt(this, c, x, y - 32, own >= 2 ? 'STAR UP!' : 'have 1', 9, own >= 2 ? C.gold : C.dim, 0.5, 0.5, { bold: own >= 2 });
-      btn(this, c, x, y + 52, 62, 24, `${monPrice(mn)}g`, () => {
+      txt(this, c, x, y + 33, monName(mn).slice(0, 12), 10, RARITY_CSS[getSpecies(mn.sp).cost], 0.5, 0.5, { bold: true });
+      const ad = adds(mn); if (ad) txt(this, c, x, y + 44, ad.str, 9, TRAIT[ad.t].css, 0.5, 0.5, { bold: ad.up });
+      const higher = !own && run.party.find(p => p.sp === mn.sp);
+      if (own) txt(this, c, x, y - 32, own >= 2 ? 'STAR UP!' : 'have 1 of 3', 9, own >= 2 ? C.gold : C.text, 0.5, 0.5, { bold: own >= 2 }); else if (higher) txt(this, c, x, y - 32, 'yours is ' + '★'.repeat(higher.star), 9, C.dim);
+      btn(this, c, x, y + 62, 62, 24, `${monPrice(mn)}g`, () => {
         if (partyFull(run) && !wouldMerge(run, mn)) { G.audio.sfx('deny'); toast(this, 'No room: release a creature first', C.red); return; }
         const mg = shop.mon(run, i); if (!mg) { G.audio.sfx('deny'); return; } redo(); if (mg.length) celebrate(this, run, mg);
       }, { size: 13, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', icon: 'coin', iconScale: 1, iconTint: 0xffcd75 }).setDisabled(run.gold < monPrice(mn));
     });
-    let y = s.y + 122;
+    let y = s.y + 132;
     sh.items.forEach((it, i) => { if (it) itemRow(this, c, L.x, y + i * 32, L.w, it, () => itemCard(this, it, [{ label: `BUY ${itemPrice(it)}g`, fill: 0x3a3020, border: 0xffcd75, sfx: 'buy', cb: () => { if (!shop.item(run, i)) { G.audio.sfx('deny'); toast(this, 'Not enough gold', C.red); } redo(); } }]), { right: itemPrice(it) + 'g' }); else { const g = this.add.graphics(); box(g, L.x, y + i * 32, L.w, 30, 0x141226, 0x2a2844); c.add(g); txt(this, c, L.cx, y + i * 32 + 15, 'sold', 10, '#3a3658'); } });
     if (GEAR.forge) txt(this, c, L.x + 2, y + 44, sh.sold ? 'The camp sells one component in each land, and you have bought it.' : 'The camp sells one component in each land. New stock changes which one.', 9, C.dim, 0, 0.5, { wrap: L.w - 4 });
     // right: supplies and training

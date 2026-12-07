@@ -20,12 +20,12 @@ export const predatorsOf = e => ELEMS.filter(x => beats(x, e));
 
 export const CLASSES = ['bulwark', 'striker', 'stalker', 'seer', 'ranger', 'mender'];
 export const CLASS = {
-  bulwark: { name: 'Bulwark', c: 0xd9b38c, css: '#d9b38c', icon: 'c_bulwark' },
-  striker: { name: 'Striker', c: 0xff6b6b, css: '#ff6b6b', icon: 'c_striker' },
-  stalker: { name: 'Stalker', c: 0xc77dff, css: '#c77dff', icon: 'c_stalker' },
-  seer: { name: 'Seer', c: 0x6fb6ff, css: '#6fb6ff', icon: 'c_seer' },
-  ranger: { name: 'Ranger', c: 0x9be36b, css: '#9be36b', icon: 'c_ranger' },
-  mender: { name: 'Mender', c: 0xffd98a, css: '#ffd98a', icon: 'c_mender' },
+  bulwark: { name: 'Bulwark', c: 0xd9b38c, css: '#d9b38c', icon: 'c_bulwark', role: 'Front line: tough and slow, it takes the hits.' },
+  striker: { name: 'Striker', c: 0xff6b6b, css: '#ff6b6b', icon: 'c_striker', role: 'Front line: a brawler that hits hard up close.' },
+  stalker: { name: 'Stalker', c: 0xc77dff, css: '#c77dff', icon: 'c_stalker', role: 'Assassin: frail, leaps at the enemy back line.' },
+  seer: { name: 'Seer', c: 0x6fb6ff, css: '#6fb6ff', icon: 'c_seer', role: 'Back line: frail, its ability does the damage.' },
+  ranger: { name: 'Ranger', c: 0x9be36b, css: '#9be36b', icon: 'c_ranger', role: 'Back line: frail, shoots fast from range.' },
+  mender: { name: 'Mender', c: 0xffd98a, css: '#ffd98a', icon: 'c_mender', role: 'Back line: heals and shields its allies.' },
 };
 
 // Tribes cut across elements and classes. A creature has one, two or three traits: always its element,

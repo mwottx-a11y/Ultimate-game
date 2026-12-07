@@ -7,7 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { T, BIOMES } from '../sim/zone.js';
-import { ELEM, COLS, ROWS, HALF, cellX, cellZ, HEX_W } from '../data/core.js';
+import { CLASS, ELEM, COLS, ROWS, HALF, cellX, cellZ, HEX_W } from '../data/core.js';
 
 const TAU = Math.PI * 2, PPU = 12, SUN = 0.42, SLAB = 0.34;      // SUN: which way shadows fall on the ground (radians from +x toward the camera); SLAB: how tall the battle board stands
 const hash = (x, z, s = 0) => { const n = Math.sin(x * 127.1 + z * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); };
@@ -356,6 +356,7 @@ export class World {
       // the bench is a shelf, not the field: size is played down to what a slot allows, and stars are pinned to the slot's front edge instead
       this.mon(u.frame, u.x, 0, u.z, u.size * 0.95 / Math.sqrt(u.grow || 1), { bob: 0, shade: 0.3 });
       for (let k = 0; k < u.star; k++) this.main.spr('g_star', u.x + (k - (u.star - 1) / 2) * 0.21, 0.04 * this.upY, u.z + 0.36 + 0.04 * this.upZ, 0.34, u.star === 3 ? 0xffd24d : u.star === 2 ? 0xdfe8f2 : 0xb08a5a);
+      if (u.cls) { const bx = u.x - 0.33, by = 0.2, bz = u.z + 0.24; this.main.add('px', bx, by - 0.03, bz + 0.012, 0.32, 0.32, 0x0d0b1a); this.main.spr(CLASS[u.cls].icon, bx, by, bz + 0.014, 0.44, u.feral ? 0x8a86a6 : CLASS[u.cls].c); }
     } }
     for (const u of v.units) this.unit(u, v);
     for (const l of v.lands || []) { const c = l.team === 1 ? 0xff3355 : 0x5aa2ff, k = 0.8 + 0.08 * Math.sin(t * 6); A.add('ringthin', l.x, 0.075, l.z, k, k, c, 1.3, t * 2, 1); M.spr('c_stalker', l.x, 0.28 + 0.06 * Math.sin(t * 5), l.z, 0.55, c); }
@@ -368,10 +369,14 @@ export class World {
     const M = this.main, A = this.add, t = this.t; if (u.dead) return;
     const f = this.frames[u.frame]; if (!f) return;
     const size = u.size * 1.04, lx = u.lunge ? u.lunge * 0.09 * u.flip : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
-    let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0;
+    let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0; if (u.dim) col = 0x4a4860;
     if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
     A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
+    // while a trait is being looked at, the creatures that carry it are ringed in its colour and the rest stand back
+    if (u.lit) { const k = 1.2 * size + 0.07 * Math.sin(t * 6); A.add('ringthin', u.x, 0.07, u.z, k, k, u.lit, 1.6, 0, 1); A.add('glow', u.x, 0.05, u.z, 1.9 * size, 1.9 * size, u.lit, 0.55, 0, 1); }
     const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { shade: 0.42, col, flash: u.flash ? 0.45 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
+    // its class, on a plate at its feet: the one thing its looks cannot tell you. Grey for a Feral creature, whose class is no trait.
+    if (u.cls && !u.ghost) { const bx = u.x - 0.34 * Math.min(1.25, size), by = 0.2, bz = u.z + 0.3; M.add('px', bx, by - 0.03, bz + 0.012, 0.36, 0.36, u.dim ? 0x08070f : 0x0d0b1a); M.spr(CLASS[u.cls].icon, bx, by, bz + 0.014, 0.5, u.dim ? 0x4a4860 : u.feral ? 0x8a86a6 : CLASS[u.cls].c); }
     // things shown over its head sit where the sprite's top is on the screen (it leans back toward the camera), not straight above its feet
     const y0 = this.monY, Y = k => y0 + k * this.upY, Z = k => u.z + k * this.upZ;
     if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.7);

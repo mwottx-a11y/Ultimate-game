@@ -4,7 +4,7 @@ const KEY = 'wildchorus_v1', RUN_KEY = 'wildchorus_run_v3';
 const fresh = () => ({
   renown: 0, meta: {}, codex: {}, asc: 0, maxAsc: 0, starters: ['cindkit', 'sproutle', 'zapkit'], look: 0,
   stats: { runs: 0, wins: 0, bestZone: 0, caught: 0, battles: 0, renown: 0 },
-  opts: { sfx: true, music: true, shake: true, bloom: true, haptics: true, speed: 1, lowRes: false }, seenHelp: false,
+  opts: { sfx: true, music: true, shake: true, bloom: true, haptics: true, speed: 1, lowRes: false, names: true }, seenHelp: false,
 });
 export let save = fresh();
 export function loadSave() {

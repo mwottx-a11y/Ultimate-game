@@ -2,7 +2,7 @@
 // Everything is laid out for a wide, short screen: big sheets are two columns side by side.
 import Phaser from 'phaser';
 import { G, C, txt, img, box, panel, btn, tap, modal, scroller, monTile, monName, traitChip, hexs, toast } from './kit.js';
-import { ELEM, TRAIT, TRAITS, RARITY_NAME, RARITY_CSS, FERAL, MAX_TRAITS, traitKind, preyOf, predatorsOf } from '../data/core.js';
+import { ELEM, CLASS, TRAIT, TRAITS, RARITY_NAME, RARITY_CSS, FERAL, MAX_TRAITS, traitKind, preyOf, predatorsOf } from '../data/core.js';
 import { getSpecies, abilityText } from '../data/species.js';
 import { RARITIES, POWERS, itemLines, sellValue, CHARMS, JOBS, itemJob, itemFit, suits, GEAR, PARTS, PART_IDS, makeMade, isPart, fuse, itemBrief, itemIcons, itemKind } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
@@ -62,9 +62,12 @@ export function itemCard(scene, it, actions = []) {
 }
 export function relicCard(scene, id) { const R = RELICS[id], s = sheet(scene, R.name, { h: 130 }); s.c.add(img(scene, null, s.x + 18, s.y + 20, R.icon, 4, R.tint || 0xffcd75)); txt(scene, s.c, s.x + 44, s.y + 6, R.d, 12, C.text, 0, 0, { wrap: s.w - 50 }); return s; }
 export function traitCard(scene, trait, count) {
-  const D = TRAIT[trait], Tt = TRAITS[trait], el = !!ELEM[trait], s = sheet(scene, D.name, { w: 440, h: 96 + Tt.n.length * 36 + (el ? 34 : 0), color: D.css, border: D.c });
+  const run = G.run, mine = run ? run.party.filter(m => monTraits(m).includes(trait)).sort((a, b) => !!b.slot - !!a.slot).slice(0, 10) : [];
+  const D = TRAIT[trait], Tt = TRAITS[trait], el = !!ELEM[trait], s = sheet(scene, D.name, { w: 440, h: 96 + Tt.n.length * 36 + (el ? 34 : 0) + (mine.length ? 52 : 0), color: D.css, border: D.c });
   s.c.add(img(scene, null, s.x + 14, s.y + 12, D.icon, 3, D.c));
-  txt(scene, s.c, s.x + 34, s.y + 12, `${traitKind(trait)} · ${count} fielded (twins count once)`, 11, C.dim, 0, 0.5);
+  txt(scene, s.c, s.x + 34, s.y + (D.role ? 6 : 12), `${traitKind(trait)} · ${count} fielded (twins count once)`, 11, C.dim, 0, 0.5);
+  if (D.role) txt(scene, s.c, s.x + 34, s.y + 20, D.role, 10, C.text, 0, 0.5);
+  if (mine.length) { const y = s.y + s.h - 26 - (el ? 34 : 0); txt(scene, s.c, s.x + 4, y - 24, 'YOURS WITH IT (dim: on the bench)', 9, C.dim, 0, 0.5); mine.forEach((m, i) => { const t = monTile(scene, s.c, s.x + 20 + i * 40, y, m, 34); if (!m.slot) t.setAlpha(0.45); }); }
   Tt.n.forEach((n, i) => { const on = count >= n, live = on && (i === Tt.n.length - 1 || count < Tt.n[i + 1]); txt(scene, s.c, s.x + 4, s.y + 32 + i * 36, `(${n})`, 13, on ? D.css : C.dim, 0, 0, { bold: true }); txt(scene, s.c, s.x + 34, s.y + 32 + i * 36, Tt.d(Tt.v[i], i), 11, live ? C.text : C.dim, 0, 0, { wrap: s.w - 40 }); });
   if (el) { const y = s.y + s.h - 28; txt(scene, s.c, s.x + 4, y, 'Strong against ' + preyOf(trait).map(e => ELEM[e].name).join(' and '), 11, C.green, 0, 0.5); txt(scene, s.c, s.x + 4, y + 15, 'Weak against ' + predatorsOf(trait).map(e => ELEM[e].name).join(' and '), 11, C.red, 0, 0.5); }
   return s;
@@ -86,7 +89,8 @@ export function monCard(scene, mon, o = {}) {
   txt(scene, c, L.x + 76, s.y + 8, `${RARITY_NAME[sp.cost]}${sp.anomaly ? ' anomaly' : ''} · ${['', 'one star', 'two stars', 'three stars'][mon.star]}`, 11, C.dim, 0, 0.5);
   txt(scene, c, L.x + 76, s.y + 22, mon.star >= 3 ? 'Three stars: as strong as it gets.' : own ? `Three of a kind gain a star (${run.party.filter(p => p.sp === mon.sp && p.star === mon.star).length}/3).` : 'Three of a kind gain a star.', 9, mon.star >= 3 ? C.gold : C.dim, 0, 0.5);
   traitRow(scene, c, L.x + 76, s.y + 42, tr, { w: 66, count: t => (team && team[t] ? team[t].count : 0) });
-  txt(scene, c, L.x + 76, s.y + 60, tr.length === 1 ? 'One trait: it fights harder alone.' : tr.length >= MAX_TRAITS ? 'Three traits: no room for another.' : 'Two traits: room for one more.', 9, C.dim, 0, 0.5);
+  txt(scene, c, L.x + 76, s.y + 58, CLASS[sp.cls].role, 9, CLASS[sp.cls].css, 0, 0.5);
+  txt(scene, c, L.x + 76, s.y + 69, tr.length === 1 ? `Feral ${CLASS[sp.cls].name}: one trait, and it fights harder alone.` : tr.length >= MAX_TRAITS ? 'Three traits: no room for another.' : 'Two traits: room for one more.', 9, C.dim, 0, 0.5);
   const rows = [['Health', st.hp], ['Attack', Math.round(st.ad)], ['Speed', st.as.toFixed(2)], ['Range', st.range], ['Armor', Math.round(st.armor)], ['Ward', Math.round(st.ward)], ['Power', '+' + Math.round(st.ap)], ['Crit', Math.round(st.crit) + '%']];
   rows.forEach(([k, v], i) => { const x = L.x + 4 + (i % 4) * (L.w / 4), y = s.y + 82 + Math.floor(i / 4) * 30; txt(scene, c, x, y, k, 9, C.dim, 0, 0.5); txt(scene, c, x, y + 12, String(v), 13, C.text, 0, 0.5, { bold: true }); });
   let y = s.y + 146;
@@ -184,9 +188,9 @@ export function partyScreen(scene, run, o = {}) {
   txt(scene, c, L.x, y, `ON THE BOARD ${F.length}/${teamCap(run)}  (level ${run.rank} fields ${teamCap(run)})`, 10, C.dim, 0, 0.5); y += 8; y += tiles(F, y) + 8;
   txt(scene, c, L.x, y, `BENCH ${Bn.length}/${benchCap(run)}`, 10, C.dim, 0, 0.5); y += 8; y += tiles(Bn, y) + 10;
   // traits: awake first, then the ones one creature short
-  const list = Object.entries(tr).sort((a, b) => b[1].tier - a[1].tier || b[1].count - a[1].count).slice(0, 10), cwid = (L.w - 12) / 5;
-  list.forEach(([t, v], i) => { const n = TRAITS[t].n, ch = traitChip(scene, c, L.x + (i % 5) * (cwid + 3), y + 8 + Math.floor(i / 5) * 21, t, v.count, v.tier, { w: cwid, label: `${v.count}/${n[Math.min(n.length - 1, v.tier + 1)]}` }); const z = scene.add.zone(cwid / 2, 0, cwid, 18); ch.add(z); tap(scene, z, cwid, 18, () => traitCard(scene, t, v.count), { noScale: true }); });
-  y += Math.max(1, Math.ceil(list.length / 5)) * 21 + 8;
+  const list = Object.entries(tr).sort((a, b) => b[1].tier - a[1].tier || b[1].count - a[1].count).slice(0, 9), cwid = (L.w - 6) / 3;
+  list.forEach(([t, v], i) => { const n = TRAITS[t].n, ch = traitChip(scene, c, L.x + (i % 3) * (cwid + 3), y + 8 + Math.floor(i / 3) * 21, t, v.count, v.tier, { w: cwid, label: `${TRAIT[t].name} ${v.count}/${n[Math.min(n.length - 1, v.tier + 1)]}` }); const z = scene.add.zone(cwid / 2, 0, cwid, 18); ch.add(z); tap(scene, z, cwid, 18, () => traitCard(scene, t, v.count), { noScale: true }); });
+  y += Math.max(1, Math.ceil(list.length / 3)) * 21 + 8;
   let cxp = L.x + 10; for (const ch of CHARMS) { c.add(img(scene, null, cxp, y + 8, ch.icon, 1.5)); txt(scene, c, cxp + 10, y + 8, '×' + run.charms[ch.id], 11, C.text, 0, 0.5); cxp += 48; }
   y += 24;
   run.relics.slice(0, 12).forEach((id, i) => { const Rl = RELICS[id], ic = img(scene, null, L.x + 12 + i * 24, y + 10, Rl.icon, 2, Rl.tint || 0xffcd75); c.add(ic); tap(scene, ic, 22, 22, () => relicCard(scene, id)); });

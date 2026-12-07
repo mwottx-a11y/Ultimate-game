@@ -142,7 +142,7 @@ export function howTo(scene, done) {
   const s = sheet(scene, 'HOW TO PLAY', { w: WIDE, h: 318, onClose: done }), L = [
     ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Packs roam the grass, rivals guard the road, a Warden bars the gate. CAMP sells creatures from anywhere: new ones come free after every fight, and FREEZE keeps the ones you are saving for.'],
     ['star', 0xffcd75, 'CHOOSE WHO FIGHTS', 'Your level is how many you may field, up to eight, and how rare the creatures the camp sells are. Two or more that share a trait wake it, and every element beats two others.'],
-    ['sword', 0xff5c7a, 'PLACE THEM WELL', 'Foes strike whoever is nearest: tanks in front, shooters behind. Then read THEIR PLAN. Leapers, piercing lines and blasts all depend on where you stand.'],
+    ['sword', 0xff5c7a, 'PLACE THEM WELL', 'Foes strike whoever is nearest: tanks in front, shooters behind. Tap any creature to read it, tap a trait to see who carries it, and read THEIR PLAN: leaps, lines and blasts depend on where you stand.'],
     ['i_fang', 0xffffff, 'ARM THEM RIGHT', 'Components are few: fangs and claws for attackers, orbs and bells for casters, shells and hides for the front. Any two forge a finished item, always the same one, for good. RECIPES lists them all.'],
     ['charm0', 0xffffff, 'BEFRIEND', 'Beat a wild pack and you may charm one of them, always at one star. Creatures have no levels: three of a kind merge into one with another star, the same creature, bigger and far stronger.'],
     ['heart', 0xff5c7a, 'HEARTS AND RIBBONS', "A lost fight costs a heart, a Warden two; lose them all and the expedition ends. Win or lose, the Tamers' Lodge pays ribbons for what you did, to outfit the next one."],

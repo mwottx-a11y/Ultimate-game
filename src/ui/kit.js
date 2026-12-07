@@ -1,7 +1,7 @@
 // Tiny Phaser UI toolkit. Layout is in design units for a phone held sideways: the root container is scaled so
 // a 640 x 360 stage always fits, and anything wider or taller than that is extra room.
 import Phaser from 'phaser';
-import { ELEM, TRAIT, RARITY_C } from '../data/core.js';
+import { ELEM, CLASS, TRIBE, TRAIT, RARITY_C } from '../data/core.js';
 import { getSpecies, spName } from '../data/species.js';
 export const G = { world: null, audio: null, atlas: null, game: null, cond: null, run: null };
 export const FONT = '"Chakra Petch", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -80,13 +80,19 @@ export function monTile(scene, parent, x, y, mon, size = 44, o = {}) {
   for (let k = 0; k < mon.star; k++) img(scene, c, -size / 2 + io + k * 7 * ik, -size / 2 + io, 'star', ik, mon.star === 3 ? 0xffd24d : mon.star === 2 ? 0xdfe8f2 : 0xb08a5a);
   img(scene, c, size / 2 - io, -size / 2 + io, ELEM[sp.elem].icon, ik, ELEM[sp.elem].c);
   if (mon.aspect) img(scene, c, size / 2 - io, -size / 2 + io + 8.5 * ik, ELEM[mon.aspect].icon, ik, ELEM[mon.aspect].c);
-  if (mon.shiny) img(scene, c, -size / 2 + io, size / 2 - io, 'star', ik, 0xff8ad8);
+  if (mon.shiny) img(scene, c, -size / 2 + io + mon.star * 7 * ik, -size / 2 + io, 'star', ik, 0xff8ad8);
+  // the bottom corners say what it does: its class on the right (grey for a Feral creature, whose class is no trait), its tribe on the left
+  if (!o.plain) {
+    const bd = 5.2 * ik, plate = (x, icon, col) => { g.fillStyle(0x0d0b1a, 0.9); g.fillRoundedRect(x - bd, size / 2 - io - bd, 2 * bd, 2 * bd, 2.5 * ik); img(scene, c, x, size / 2 - io, icon, ik, col); };
+    plate(size / 2 - io, CLASS[sp.cls].icon, sp.feral ? 0x8a86a6 : CLASS[sp.cls].c);
+    if (sp.tribe) plate(-size / 2 + io, TRIBE[sp.tribe].icon, TRIBE[sp.tribe].c);
+  }
   if (parent) parent.add(c); c.sz = size; return c;
 }
 export const monName = mon => { const sp = getSpecies(mon.sp); return (mon.shiny ? '✦ ' : '') + (mon.aspect ? ELEM[mon.aspect].name + ' ' : '') + spName(sp, mon.star); };
 export function traitChip(scene, parent, x, y, trait, count, tierIdx, o = {}) {
   const D = TRAIT[trait], c = scene.add.container(x, y), g = scene.add.graphics(), on = tierIdx >= 0, w = o.w || 50;
-  box(g, 0, -9, w, 18, on ? 0x2a2650 : 0x17152a, on ? D.c : 0x3a3658, on ? 1 : 0.85); c.add(g);
+  box(g, 0, -9, w, 18, o.sel ? 0x3a3670 : on ? 0x2a2650 : 0x17152a, o.sel ? 0xffffff : on ? D.c : 0x3a3658, on || o.sel ? 1 : 0.85); c.add(g);
   img(scene, c, 9, 0, D.icon, 1.2, on ? D.c : 0x7a769a);
   c.add(txt(scene, null, 18, 0, o.label ?? String(count), 11, on ? C.text : C.dim, 0, 0.5, { bold: on }));
   if (parent) parent.add(c); return c;
