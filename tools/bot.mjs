@@ -71,7 +71,8 @@ function camp(run, collect) {
   if (!run.z.shop) rollShop(run);
   // collect = 2: roll for them. Before anything else is bought, new stock is called for (up to eight times a visit, while
   // six gold are left) and every copy of the two species the tamer holds most of is taken.
-  // collect = 4: the slow roll. The same, but only for Common and Uncommon creatures, and no level is bought while one of
+  // collect = 4: the slow roll. The same, but only for Common and Uncommon creatures, paying for new stock only with more
+  // than twenty gold in hand (the free stock after each fight does most of the work), and no level is bought while one of
   // them is short of three stars: the camp's stock goes by level, so a tamer who holds back keeps being shown them. With two
   // three-stars raised it stops and plays on like the plain bot.
   const cheap = m => collect !== 4 || getSpecies(m.sp).cost <= 2; let hold = false;
@@ -79,21 +80,27 @@ function camp(run, collect) {
     const tgt = () => Object.entries(run.party.reduce((a, m) => { if (m.star < 3 && cheap(m)) a[m.sp] = (a[m.sp] || 0) + [0, 1, 3][m.star]; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
     for (let k = 0; k < 9; k++) {
       const T = tgt(); run.z.shop.mons.forEach((m, i) => { if (m && T.includes(m.sp) && run.gold >= monPrice(m) && makeRoom(run, m)) shop.mon(run, i); });
-      if (k === 8 || run.gold < 6 + 2 || !shop.reroll(run)) break;
+      if (k === 8 || run.gold < (collect === 4 ? 22 : 8) || !shop.reroll(run)) break;
     }
     hold = collect === 4 && tgt().length > 0;
   }
   // collect = 3: the patient version. Levels come first; an owned species is taken only with gold to spare, and what is left
   // over after levels buys new stock at ten gold instead of sixteen.
+  // collect = 5: the least a collector can do. It plays as the plain bot does, and also takes every copy the stock shows of
+  // the one Common or Uncommon creature it holds most of; it pays for no new stock on that creature's account.
+  const pet = collect === 5 ? (Object.entries(run.party.reduce((a, m) => { if (m.star < 3 && getSpecies(m.sp).cost <= 2) a[m.sp] = (a[m.sp] || 0) + [0, 1, 3][m.star]; return a; }, {})).sort((a, b) => b[1] - a[1])[0] || [])[0] : null;
   for (let pass = 0; pass < (collect === 3 ? 6 : 3); pass++) {
     const s = run.z.shop;
-    s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (collect && owned(run, m) && run.gold >= monPrice(m) + (collect === 3 ? 4 : 0)) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });
+    if (pet) s.mons.forEach((m, i) => { if (m && m.sp === pet && run.gold >= monPrice(m) && makeRoom(run, m)) shop.mon(run, i); });
+    s.mons.forEach((m, i) => { if (m && (wouldMerge(run, m) || (collect && collect !== 5 && owned(run, m) && cheap(m) && run.gold >= monPrice(m) + (collect === 3 ? 4 : 0)) || (run.party.length < teamCap(run) + 2 && run.gold >= monPrice(m) + 4))) if (makeRoom(run, m)) shop.mon(run, i); });
     if (run.charms.twine < 3) shop.charm(run, 'twine');
     if (run.hearts < run.maxHearts - 1 && run.gold >= 12) shop.heal(run);
     if (GEAR.forge && s.items[0] && run.gold >= TUNE.forge.partPrice + 6) shop.item(run, 0);
     while (!hold && run.gold >= 14 && run.rank < TUNE.maxRank) shop.xp(run);
-    if (run.gold >= (collect === 3 ? 10 : 16)) shop.reroll(run); else break;
+    if (!hold && run.gold >= (collect === 3 ? 10 : 16)) shop.reroll(run); else break;
   }
+  // freeze what is wanted and could not be had (no gold, or no room); otherwise let the next fight bring new stock
+  const s = run.z.shop, want = s.mons.some(m => m && (wouldMerge(run, m) || (collect === 5 ? m.sp === pet : collect && owned(run, m)))); if (!!s.frozen !== want) shop.freeze(run);
 }
 // o: { asc, policy, collect (go after stars: prefer another of a species already owned), hearts (override, to study the curve without runs ending), zones (stop after), onFight(run, e), onResult(run, e, res, ticks), onZone(run) }
 export function playRun(seed, o = {}) {
@@ -111,7 +118,7 @@ export function playRun(seed, o = {}) {
       if (run.over) break; if (++k === Math.ceil(order.length / 2)) camp(run, o.collect);
       if (e.kind === 'chest') { const res = openChest(run, e); if (res.choice) { const lead = fielded(run).sort((a, b) => monPower(b) - monPower(a))[0], cls = getSpecies(lead.sp).cls; let bi = 0; res.choice.forEach((it, i) => { if (itemFit(it, cls) > itemFit(res.choice[bi], cls)) bi = i; }); takeChoice(run, bi); } }
       else if (e.kind === 'shrine') { const boons = shrineBoons(run, e), b = boons.find(x => !BOONS[x.id].can || BOONS[x.id].can(run)) || boons[0]; const P = BOONS[b.id].pick, tgt = P ? fielded(run).filter(P).sort((a, c) => monPower(c) - monPower(a))[0] : null; if (!P || tgt) takeBoon(run, e, b, tgt && tgt.uid); }
-      else { let res = fight(e), tries = 0; while (!res.win && !run.over && tries++ < (e.kind === 'rival' ? (o.hearts ? 2 : 99) : 1)) res = fight(e); if (res.win && e.kind === 'pack') befriend(run, res, o.collect); }
+      else { let res = fight(e), tries = 0; while (!res.win && !run.over && tries++ < (e.kind === 'rival' ? (o.hearts ? 2 : 99) : 1)) res = fight(e); if (res.win && e.kind === 'pack') befriend(run, res, o.collect); if (!run.over) camp(run, o.collect); }      // new stock after every fight: look at it
     }
     if (run.over) break;
     camp(run, o.collect);

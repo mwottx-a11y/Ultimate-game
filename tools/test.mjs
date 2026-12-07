@@ -13,6 +13,17 @@ let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
 
 t('every species is well formed', () => { assert.equal(SPECIES_IDS.length, 60); assert.equal(new Set(SPECIES_IDS.map(id => getSpecies(id).names[0])).size, 60); for (const id of SPECIES_IDS) { const sp = getSpecies(id); assert(sp.names.length >= 1 && sp.ab && sp.ab.name && ELEMS.includes(sp.elem), id); } for (const id of STARTERS) assert(getSpecies(id), id); });
 t('the element wheel is balanced', () => { for (const a of ELEMS) { assert.equal(ELEMS.filter(b => beats(a, b)).length, 2); assert.equal(ELEMS.filter(b => beats(b, a)).length, 2); for (const b of ELEMS) assert(!(beats(a, b) && beats(b, a))); } });
+t('the camp restocks free after every fight, unless frozen, and frozen stock crosses the gate', () => {
+  const run = newRun({ seed: 77 }); rollShop(run); const ids = () => run.z.shop.mons.map(m => m && m.uid).join();
+  const fightOne = win => { const e = run.z.ents.find(e => e.kind === 'pack' && !e.done); afterBattle(run, e, { winner: win ? 0 : 1, gold: 0 }); };
+  let a = ids(); fightOne(true); assert.notEqual(ids(), a, 'a win restocks'); assert(run.z.shop.fresh);
+  a = ids(); run.hearts = 5; fightOne(false); assert.notEqual(ids(), a, 'so does a loss');
+  assert.equal(shop.freeze(run), true); a = ids(); fightOne(true); assert.equal(ids(), a, 'frozen stock stays');
+  run.gold = 50; const first = run.z.shop.mons[0]; assert(shop.mon(run, 0)); fightOne(true); assert.equal(run.z.shop.mons[0], null, 'a bought slot stays empty while frozen'); assert.notEqual(first, null);
+  a = ids(); nextZone(run); assert.equal(ids(), a, 'and comes along to the next land'); assert(run.z.shop.frozen);
+  assert.equal(shop.freeze(run), false); fightOne(true); assert.notEqual(ids(), a, 'thawed, it restocks again');
+  shop.freeze(run); a = ids(); run.gold = 10; assert(shop.reroll(run)); assert.notEqual(ids(), a); assert.equal(run.z.shop.frozen, false, 'paying for new stock thaws it');
+});
 t('anomalies are stable under their id', () => { const a = anomaly(123456), b = getSpecies(a.id); assert.equal(a.id, b.id); assert.deepEqual(a.names, b.names); assert.equal(a.elem, b.elem); assert.equal(a.ab.t, b.ab.t); });
 t('a battle is deterministic', () => {
   const mk = () => { const r = rng(7), A = ['cindkit', 'sproutle', 'zapkit'].map((id, i) => ({ mon: makeMon(r, id, { aspect: null, shiny: false, quirks: ['hardy'] }), c: i + 1, r: HALF })), B = ['rivet', 'chillit', 'gloomlet'].map((id, i) => ({ mon: makeMon(r, id, { aspect: null, shiny: false, quirks: ['keen'] }), c: i + 1, r: HALF - 1 })); return new Battle([A, B], { seed: 99 }).run(); };

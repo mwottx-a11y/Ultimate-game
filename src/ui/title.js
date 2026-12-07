@@ -140,7 +140,7 @@ export function optionsSheet(scene, onChange, extra) {
 
 export function howTo(scene, done) {
   const s = sheet(scene, 'HOW TO PLAY', { w: WIDE, h: 318, onClose: done }), L = [
-    ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Packs roam the grass, rivals guard the road, a Warden bars the gate. Each land holds rarer creatures than the last: Common, Uncommon, Rare, Epic, Mythic.'],
+    ['paw', 0xa7f070, 'EXPLORE', 'Tap or drag to walk. Packs roam the grass, rivals guard the road, a Warden bars the gate. CAMP sells creatures from anywhere: new ones come free after every fight, and FREEZE keeps the ones you are saving for.'],
     ['star', 0xffcd75, 'CHOOSE WHO FIGHTS', 'Your level is how many you may field, up to eight, and how rare the creatures the camp sells are. Two or more that share a trait wake it, and every element beats two others.'],
     ['sword', 0xff5c7a, 'PLACE THEM WELL', 'Foes strike whoever is nearest: tanks in front, shooters behind. Then read THEIR PLAN. Leapers, piercing lines and blasts all depend on where you stand.'],
     ['i_fang', 0xffffff, 'ARM THEM RIGHT', 'Components are few: fangs and claws for attackers, orbs and bells for casters, shells and hides for the front. Any two forge a finished item, always the same one, for good. RECIPES lists them all.'],

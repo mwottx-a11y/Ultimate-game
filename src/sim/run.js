@@ -251,13 +251,14 @@ export function rollLoot(run, r, o = {}) { const it = makeItem(r, { ilvl: lootLe
 export function afterBattle(run, e, sum) {
   const r = R(run), win = sum.winner === 0, res = { win, kind: e.kind, gold: 0, interest: 0, xp: 0, rankUp: 0, loot: [], catchables: [], relics: null, heartsLost: 0, coins: sum.gold, charms: 0 };
   run.stats.battles++; run.wild = null;
-  if (!win) { res.heartsLost = e.kind === 'warden' ? 2 : 1; run.hearts = Math.max(0, run.hearts - res.heartsLost); if (run.hearts <= 0) run.over = true; return res; }
+  if (!win) { res.heartsLost = e.kind === 'warden' ? 2 : 1; run.hearts = Math.max(0, run.hearts - res.heartsLost); if (run.hearts <= 0) run.over = true; restock(run); return res; }
   run.stats.wins++; e.done = true;
   const boss = e.kind === 'warden', rival = e.kind === 'rival';
   res.interest = interestOf(run);
   res.gold = (boss ? 10 : rival ? 5 : 2 + (e.alpha ? 2 : 0)) + sum.gold + ((boss || rival) && run.relics.includes('bounty') ? 2 : 0);
   run.gold += res.gold + res.interest; run.stats.gold += res.gold + res.interest;
   res.xp = (boss ? 5 : rival ? 3 : 2) + (run.relics.includes('scholar') ? 1 : 0); res.rankUp = tamerXp(run, res.xp);
+  restock(run);
   if (boss) { const prize = prizeOf(e); if (prize) res.loot.push(won(run, prize)); if (!GEAR.forge) res.loot.push(rollLoot(run, r, { min: 2, plus: 2 })); else if ((run.zi + 1) % TUNE.forge.sigilEvery === 0) res.loot.push(rollPart(run, r, 'sigil')); res.relics = r.shuffle(RELIC_IDS.filter(id => !run.relics.includes(id))).slice(0, 3); run.owed = res.relics; run.hearts = Math.min(run.maxHearts, run.hearts + 1); run.z.clear = true; run.stats.zones++; if (run.zi >= TUNE.zones - 1) run.won = true; }
   else if (rival) { const prize = prizeOf(e); if (prize) res.loot.push(won(run, prize)); else if (!GEAR.forge) res.loot.push(rollLoot(run, r, { min: 1 })); if (r.chance(0.5)) { run.charms.twine++; res.charms = 1; } }
   else {
@@ -367,10 +368,14 @@ export function rollShop(run) {
   const r = R(run), odds = campOdds(run), base = lootLevel(run.zi);
   const mons = []; for (let k = 0; k < 4; k++) mons.push(makeMon(r, speciesPool(run, r, odds, null), { aspectP: 0.05 }));
   const items = [], was = run.z.shop || {}; if (!GEAR.forge) for (let k = 0; k < 3; k++) items.push(makeItem(r, { ilvl: base + 1, depth: run.zi, luck: lootLuck(run) + 0.6, min: k === 0 ? 1 : 0 })); else if (!was.sold) items.push(makePart(r.pick(COMMON_PARTS)));      // the forge: one component a land, whatever is rerolled
-  run.z.shop = { mons, items, healed: !!was.healed, sold: !!was.sold };
+  run.z.shop = { mons, items, healed: !!was.healed, sold: !!was.sold, frozen: false, fresh: true };
   for (const m of mons) hooks.seen(m.sp, m.star);
   return run.z.shop;
 }
+// The camp's creatures change, free, after every fight, won or lost, unless the tamer has frozen them: a tamer short of
+// gold, or saving for interest, can hold a stock until it can be paid for. Frozen stock stays frozen until it is thawed
+// or new stock is paid for, and it comes along to the next land.
+export function restock(run) { const s = run.z.shop; if (s && s.frozen) return false; rollShop(run); return true; }
 export const monPrice = m => TUNE.monPrice[getSpecies(m.sp).cost] * (m.shiny ? 2 : 1) + (m.aspect ? 2 : 0);
 export const itemPrice = it => (it.kind ? TUNE.forge.partPrice : TUNE.itemPrice[it.rar]);
 export const rerollPrice = run => (run.relics.includes('thrift') ? 1 : TUNE.reroll);
@@ -381,6 +386,7 @@ export const shop = {
   xp(run) { if (run.gold < TUNE.xpPrice || run.rank >= TUNE.maxRank) return -1; run.gold -= TUNE.xpPrice; return tamerXp(run, TUNE.xpBuy); },
   heal(run) { if (run.gold < TUNE.healPrice || run.hearts >= run.maxHearts) return false; run.gold -= TUNE.healPrice; run.hearts++; return true; },
   reroll(run) { const p = rerollPrice(run); if (run.gold < p) return false; run.gold -= p; rollShop(run); return true; },
+  freeze(run) { const s = run.z.shop; if (!s) return false; s.frozen = !s.frozen; return s.frozen; },
 };
 
 // ---------- chests and shrines ----------
@@ -431,5 +437,5 @@ export function takeBoon(run, e, boon, monUid) {
 function addMonCheck(run) { const dummy = run.party.pop(); return addMon(run, dummy); }   // re-run the merge check after a star changed
 
 // ---------- moving on ----------
-export function nextZone(run) { run.zi++; genZone(run); }
+export function nextZone(run) { const old = run.z && run.z.shop; run.zi++; genZone(run); if (old && old.frozen) { rollShop(run); run.z.shop.mons = old.mons; run.z.shop.frozen = true; } }
 export function renownFor(run) { const s = run.stats; return Math.round((s.zones * 25 + s.wins * 2 + s.newSpecies * 6 + s.merges * 3 + (run.won ? 120 : 0)) * (1 + 0.25 * run.asc)); }

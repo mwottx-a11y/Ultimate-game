@@ -115,6 +115,8 @@ export class WorldScene extends Phaser.Scene {
   build() {
     clear(this); makeRoot(this); const m = this.m, r = this.root;
     this.hudC = this.add.container(0, 0); r.add(this.hudC); this.hud();
+    // the camp can be opened from anywhere: its stock changes after every fight, and nobody should have to walk back for it
+    btn(this, r, m.left + 154, m.UH - m.bot - 24, 92, 36, 'CAMP', () => { if (!this.modals) this.camp(); }, { icon: 'coin', size: 13 });
     btn(this, r, m.left + 54, m.UH - m.bot - 24, 92, 36, 'PARTY', () => partyScreen(this, this.run, { onChange: () => { syncMix(this.run); this.hud(); } }), { icon: 'paw', size: 13 });
     btn(this, r, m.UW - m.right - 32, m.UH - m.bot - 24, 44, 36, '', () => this.pause(), { icon: 'gear', iconScale: 2 });
     if (this.run.z.clear) btn(this, r, m.cx, m.top + 50, 150, 30, 'TRAVEL ON', () => { const g = this.views.find(v => v.kind === 'warden'); if (g) this.portal(g); }, { fill: 0x2a4a30, border: 0xa7f070, size: 13 });
@@ -141,6 +143,7 @@ export class WorldScene extends Phaser.Scene {
     const left = run.z.ents.filter(e => !e.done && (e.kind === 'pack' || e.kind === 'rival')).length;
     txt(this, c, x1, m.top + 10, zoneTitle(run), 12, C.text, 1, 0.5, { bold: true });
     txt(this, c, x1, m.top + 23, run.z.clear ? 'the gate is open' : `${left} wild · warden waits to the east`, 9, run.z.clear ? C.green : C.dim, 1, 0.5);
+    { const sh = run.z.shop, bx = m.left + 154 + 46, by = m.UH - m.bot - 24 - 23; const tag = sh && sh.frozen ? ['FROZEN', C.cyan, 44] : !sh || sh.fresh ? ['NEW STOCK', C.gold, 60] : null; if (tag) { g.fillStyle(0x0d0b1a, 0.85); g.fillRoundedRect(bx - tag[2], by - 8, tag[2], 14, 4); txt(this, c, bx - tag[2] / 2, by - 1, tag[0], 9, tag[1], 0.5, 0.5, { bold: true }); } }
     // relics, small, under the bar
     run.relics.slice(0, 14).forEach((id, i) => { const R = RELICS[id], ic = img(this, null, m.left + 14 + i * 18, m.top + 44, R.icon, 1.5, R.tint || 0xffcd75); c.add(ic); tap(this, ic, 18, 18, () => relicCard(this, id)); });
   }
@@ -216,7 +219,7 @@ export class WorldScene extends Phaser.Scene {
     btn(this, s.c, s.cx, s.y + s.h - 16, 120, 28, 'LATER', () => s.close(), { size: 12 });
   }
   camp(v) {
-    const run = this.run; if (!run.z.shop) rollShop(run);
+    const run = this.run; if (!run.z.shop) rollShop(run); run.z.shop.fresh = false;
     const sh = run.z.shop, s = sheet(this, 'CAMP', { w: WIDE, h: 322, onClose: () => { syncMix(run); this.hud(); keep(run); }, color: '#ffa04d', border: 0xffa04d }), c = s.c, L = s.L, R = s.R, redo = () => { s.close(); this.camp(v); };
     txt(this, c, s.x + s.w - 34, s.y - 16, `${run.gold} gold`, 14, C.gold, 1, 0.5, { bold: true });
     // left: creatures and gear for sale
@@ -224,7 +227,7 @@ export class WorldScene extends Phaser.Scene {
     sh.mons.forEach((mn, i) => {
       const x = L.x + L.w * (i + 0.5) / 4, y = s.y + 50;
       if (!mn) { const g = this.add.graphics(); box(g, x - 26, y - 26, 52, 52, 0x141226, 0x2a2844); c.add(g); txt(this, c, x, y, 'sold', 10, '#3a3658'); return; }
-      const own = run.party.filter(p => p.sp === mn.sp && p.star === mn.star).length, t = monTile(this, c, x, y, mn, 52, { border: own >= 2 ? 0xffd24d : undefined }); tap(this, t, 52, 52, () => monCard(this, mn));
+      const own = run.party.filter(p => p.sp === mn.sp && p.star === mn.star).length, t = monTile(this, c, x, y, mn, 52, { border: own >= 2 ? 0xffd24d : sh.frozen ? 0x73eff6 : undefined }); tap(this, t, 52, 52, () => monCard(this, mn));
       txt(this, c, x, y + 33, monName(mn).slice(0, 12), 10, C.text);
       if (own) txt(this, c, x, y - 32, own >= 2 ? 'STAR UP!' : 'have 1', 9, own >= 2 ? C.gold : C.dim, 0.5, 0.5, { bold: own >= 2 });
       btn(this, c, x, y + 52, 62, 24, `${monPrice(mn)}g`, () => {
@@ -246,7 +249,11 @@ export class WorldScene extends Phaser.Scene {
     txt(this, c, R.x, s.y + 172, maxed ? `STOCK AT LEVEL ${run.rank}` : `STOCK AT LEVEL ${run.rank} (a higher level is shown rarer creatures)`, 9, C.dim, 0, 0.5);
     oddsRow(this, c, R.x, s.y + 187, campOdds(run), { w: R.w });
     const by = s.y + s.h - 16;
-    btn(this, c, L.cx, by, L.w, 30, `NEW STOCK ${rerollPrice(run)}g`, () => { if (shop.reroll(run)) redo(); else G.audio.sfx('deny'); }, { size: 12, sfx: 'buy' }).setDisabled(run.gold < rerollPrice(run));
+    // new stock is free after every fight; freezing keeps this one instead, for a tamer short of gold or saving for interest
+    txt(this, c, L.x + 2, by - 33, sh.frozen ? 'Frozen: these stay until you thaw them or buy new stock.' : 'New creatures come free after every fight. FREEZE keeps these.', 9, sh.frozen ? C.cyan : C.dim, 0, 0.5, { wrap: L.w - 4 });
+    const hw = (L.w - 8) / 2;
+    btn(this, c, L.x + hw / 2, by, hw, 30, `NEW STOCK ${rerollPrice(run)}g`, () => { if (shop.reroll(run)) redo(); else G.audio.sfx('deny'); }, { size: 12, sfx: 'buy' }).setDisabled(run.gold < rerollPrice(run));
+    btn(this, c, L.x + L.w - hw / 2, by, hw, 30, sh.frozen ? 'THAW' : 'FREEZE', () => { shop.freeze(run); redo(); }, sh.frozen ? { size: 12, fill: 0x1f3a52, border: 0x73eff6 } : { size: 12 });
     btn(this, c, R.cx, by, R.w, 30, 'PARTY', () => partyScreen(this, run, { onChange: redo }), { size: 12, icon: 'paw' });
   }
   portal(v) {
