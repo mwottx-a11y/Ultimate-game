@@ -224,9 +224,9 @@ make the three decisions before a fight. Treat these as a yardstick, not as huma
 
 | policy | what it does before each fight | expeditions won | lands cleared |
 |---|---|---|---|
-| careless | anyone, standing anywhere, components handed out (and so forged) at random | 0% of 200 | 1.3 |
-| autopilot | the AUTO button, and each creature forging the item of its own trade | 16% of 400 | 2.2 |
-| careful | starts from that, keeps any change that wins more rehearsals | 43% of 80 | 3.5 |
+| careless | anyone, standing anywhere, components handed out (and so forged) at random | 2% of 200 | 1.3 |
+| autopilot | the AUTO button, and each creature forging the item of its own trade | 20% of 400 | 2.4 |
+| careful | starts from that, keeps any change that wins more rehearsals | 56% of 80 | 3.8 |
 
 The autopilot here forges; the game's AUTO button does not (it places the team and hands out what already
 exists), so pressing AUTO and nothing else does worse than the middle row.
@@ -246,31 +246,43 @@ of gold and three stars were cheap. The roster was doubled to sixty to fix that.
 | patient (`COLLECT=3`): levels first, spare gold rolls for what it owns | 14% | 0.95 | 12% | 0.11 |
 | all-in (`COLLECT=2`): rolls for its two commonest species before levels | 20% | 3.3 | 6% | 1.3 |
 
-(Measured before the enemy trim was refitted for sixty; after it the three bots win 16%, 12% and 11%.) So a
+(Measured with one stock a land and the land's odds, as the camp then was.) So a
 three-star is now something a tamer has to commit an expedition's gold to, and a bot that commits blindly
 loses by it. The bots choose which species to chase by head-count alone, so this is a floor on what chasing
 is worth, not a measurement of a player who picks a good creature and a good moment. The cost falls on two-
 stars as well: the plain bot ends a won expedition with about five where it used to have seven.
 
-The camp's stock then moved from the land's odds to the tamer's level, so that holding back is a way to keep
-being shown Common creatures. A slow-rolling bot (`COLLECT=4`: rolls only for Common and Uncommon creatures and
-buys no level until it has two three-stars) raises 1.6 three-stars by the last land where the land's odds gave
-it 1.5, and wins 8% against the plain bot's 15%. The rule does little for it, for two reasons. Fights alone
-lift a tamer to level 6 or 7, so holding back is worth one level or two, not five. And the price of nine copies
-is set by the size of the bestiary far more than by the odds: at level 4 a roll shows a given Common creature
-about one time in six, so the eight copies still to find cost about fifty rolls, which is most of the gold an
-expedition pays.
+Two rules were then added to make a patient three-star possible. The camp's stock goes by the tamer's level
+instead of the land, so holding back keeps Common creatures on show; and the camp's creatures change free
+after every fight, with FREEZE to keep a stock that cannot yet be paid for. The first did little alone: fights
+lift a tamer to level 6 or 7 whatever they do, and at level 4 a roll shows a given Common creature only about
+one time in six, so the eight copies still to find cost about fifty rolls. The second supplies those rolls:
+some thirty-five free ones in a full expedition. With both, and the enemy trim refitted (300 expeditions each,
+same seeds):
+
+| bot | won | ★★★ by land 5 |
+|---|---|---|
+| plain: buys what is shown, never collects | 23% | 0 |
+| one pet (`COLLECT=5`): plays as the plain bot, and also takes every copy shown of the Common or Uncommon creature it holds most of, freezing when it cannot pay | 23% | 0.56 |
+| slow roll (`COLLECT=4`): rolls for two such creatures with gold above 20 and buys no level until two are three-stars | 8% | 0.88 |
+| all-in (`COLLECT=2`): rolls for its two commonest species before anything else | 6% | 1.5 |
+
+Following one common creature through the free stock now costs nothing measurable and ends in a three-star
+in about half the expeditions that reach the last land. Putting the expedition's gold into rolls still loses.
+The bots that commit do so crudely (they never stop to level, and choose by head-count), so their rows are a
+floor on committing, not a verdict on it. Free stock also helps everyone who is not collecting: the plain bot
+ends with seven or eight two-stars where it had five.
 
 `tools/levers.mjs` isolates each decision. It takes 120 fights from bot expeditions, scales each enemy until
 AUTO wins half of them, then changes one decision and leaves the other two on AUTO:
 
 | decision | careless | AUTO | searched |
 |---|---|---|---|
-| who fights | 17% | 49% | 74% |
-| who holds what | 42% (no items at all: 10%) | 51% | 63% |
-| where they stand | 38% (front and back swapped: 30%) | 50% | 69% |
+| who fights | 21% | 50% | 73% |
+| who holds what | 49% (no items at all: 9%) | 54% | 67% |
+| where they stand | 42% (front and back swapped: 32%) | 52% | 73% |
 
-Who fights is worth the most and the other two about the same. 'Who holds what' moves finished items between holders; it does not
+Who fights and where they stand are worth about the same; who holds what a little less. 'Who holds what' moves finished items between holders; it does not
 re-forge them, so the choice of recipe, which is the larger half of the item decision, is not in that number.
 
 Enemy strength comes from composition first (numbers close to yours, more stars in later lands, finished
@@ -278,8 +290,8 @@ items on tamers: as many as the land's number for a rival, one more for a Warden
 nine hearts wins nearly every fight in the first land (95% of packs, 90% of rivals, 85% of the Warden) and
 after that about 80% of packs, 70% of rivals and 60% of Wardens. It
 is fitted with nine hearts rather than the game's five so that late lands suit the teams a better-than-
-autopilot player brings there, not only the autopilot's luckiest runs. The trim sits between 0.66 and 0.9
-after the first land (0.53 to 0.67 in it) except for the second land's rivals (1.2), and enemy cards show
+autopilot player brings there, not only the autopilot's luckiest runs. The trim sits between 0.74 and 0.93
+after the first land (0.54 to 0.68 in it) except for the second land's rivals (1.23), and enemy cards show
 the resulting numbers. Since stars can no longer be found, foes carry fewer of them than they used to: about
 one creature in four has two stars in the second land and one in two by the fifth, three stars are rare, and
 a Warden's own creature is a two-star.
