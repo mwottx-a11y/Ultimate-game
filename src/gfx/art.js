@@ -20,9 +20,13 @@ function tinted(img, aspect, shiny) {
   }
   return { ...img, data: d };
 }
-// img: { w, h, data (RGBA, straight alpha), s (texels to one art unit), fly }
+// How finely a picture is kept in the atlas, in texels to the art unit, by stars. A little finer than the drawn
+// creatures (TEXELS: 6, 8, 10), since a render has more in it, and no finer: every creature in a fight, on the bench
+// and in the camp has to fit in the atlas at once, and a full atlas forgets them all and starts again.
+const FINE = [0, 8, 10, 12];
+// img: { w, h, data (RGBA, straight alpha), s (texels to one art unit), fly }, or star => such a picture
 export function useArt(atlas, spId, img) {
-  atlas.art[spId] = (aspect, shiny) => tinted(img, aspect, shiny);
+  atlas.art[spId] = (aspect, shiny, star = 1) => tinted(typeof img === 'function' ? img(star) : img, aspect, shiny);
   for (const k in atlas.frames) if (k.startsWith(`mon:${spId}:`)) delete atlas.frames[k];
   atlas.version++;
 }
@@ -31,10 +35,13 @@ export async function loadArt(atlas, doc = document) {
   await Promise.all(Object.entries(files).map(async ([path, url]) => {
     const m = /([a-z0-9]+)\.png$/i.exec(path); if (!m) return; const id = m[1]; let sp; try { sp = getSpecies(id); } catch (e) { return; } if (!sp) return;
     const im = new Image(); im.src = url; try { await im.decode(); } catch (e) { return; }
-    // no finer than 16 texels to an art unit (a three-star then shows about 10 to the unit): beyond that the atlas fills for nothing
-    const tall = SIZE[1] + 2, s = Math.min(16, im.naturalHeight / tall), h = Math.round(tall * s), w = Math.round(im.naturalWidth * h / im.naturalHeight), cv = doc.createElement('canvas'); cv.width = w; cv.height = h;
-    const c = cv.getContext('2d'); c.drawImage(im, 0, 0, w, h);
-    useArt(atlas, id, { w, h, data: c.getImageData(0, 0, w, h).data, s, fly: drawCreature(sp, 1).fly }); n++;
+    // one size for each number of stars, made the first time it is asked for: a bigger creature is kept finer (see FINE)
+    const tall = SIZE[1] + 2, fly = drawCreature(sp, 1).fly, sized = {};
+    useArt(atlas, id, star => sized[star] || (sized[star] = (() => {
+      const s = Math.min(FINE[star] || FINE[1], im.naturalHeight / tall), h = Math.round(tall * s), w = Math.round(im.naturalWidth * h / im.naturalHeight), cv = doc.createElement('canvas'); cv.width = w; cv.height = h;
+      const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, w, h);
+      return { w, h, data: c.getImageData(0, 0, w, h).data, s, fly };
+    })())); n++;
   }));
   return n;
 }

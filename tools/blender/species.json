@@ -1,0 +1,1289 @@
+[
+ {
+  "id": "cindkit",
+  "name": "Cindkit",
+  "elem": "fire",
+  "cls": "striker",
+  "cost": 1,
+  "plan": "beast",
+  "col": [
+   "#e8622c",
+   "#ffe2a8",
+   "#ffc531"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "flame",
+   "pattern": "belly"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 2456145597,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "magmite",
+  "name": "Magmite",
+  "elem": "fire",
+  "cls": "bulwark",
+  "cost": 2,
+  "plan": "golem",
+  "col": [
+   "#5a3a3a",
+   "#ff7a3d",
+   "#ffd24d"
+  ],
+  "look": {
+   "pattern": "cracks",
+   "eyes": "glow"
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 4173741241,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "emberwing",
+  "name": "Emberwing",
+  "elem": "fire",
+  "cls": "ranger",
+  "cost": 3,
+  "plan": "bird",
+  "col": [
+   "#f2542d",
+   "#ffb347",
+   "#fff1a8"
+  ],
+  "look": {
+   "crest": 1,
+   "tail": "flame"
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 1616367511,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "wickling",
+  "name": "Wickling",
+  "elem": "fire",
+  "cls": "seer",
+  "cost": 4,
+  "plan": "ghost",
+  "col": [
+   "#fff1d0",
+   "#ff8a3d",
+   "#ff4d4d"
+  ],
+  "look": {
+   "tail": "flame",
+   "eyes": "dot",
+   "crest": 1
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 134726003,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "sproutle",
+  "name": "Sproutle",
+  "elem": "nature",
+  "cls": "bulwark",
+  "cost": 1,
+  "plan": "plant",
+  "col": [
+   "#5fb04a",
+   "#c8f08a",
+   "#ff8ab0"
+  ],
+  "look": {
+   "eyes": "cute"
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 2246871875,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "burrkin",
+  "name": "Burrkin",
+  "elem": "nature",
+  "cls": "ranger",
+  "cost": 1,
+  "plan": "beast",
+  "col": [
+   "#9a6b3f",
+   "#f0dcb0",
+   "#6fb04a"
+  ],
+  "look": {
+   "ears": "round",
+   "spikes": 1,
+   "tail": "none",
+   "pattern": "belly"
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 2224085454,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "mossfawn",
+  "name": "Mossfawn",
+  "elem": "nature",
+  "cls": "mender",
+  "cost": 2,
+  "plan": "beast",
+  "col": [
+   "#b89a6a",
+   "#7ddc5a",
+   "#fff1a8"
+  ],
+  "look": {
+   "ears": "long",
+   "horns": 2,
+   "tail": "none",
+   "pattern": "spots"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 3548878347,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "spindlet",
+  "name": "Spindlet",
+  "elem": "nature",
+  "cls": "stalker",
+  "cost": 3,
+  "plan": "bug",
+  "col": [
+   "#3f7a4a",
+   "#b8e05a",
+   "#d94dff"
+  ],
+  "look": {
+   "eyes": "many"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 1581274712,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "petalisk",
+  "name": "Petalisk",
+  "elem": "nature",
+  "cls": "seer",
+  "cost": 5,
+  "plan": "serpent",
+  "col": [
+   "#4aa86a",
+   "#ffa0c8",
+   "#fff1a8"
+  ],
+  "look": {
+   "crest": 1,
+   "wings": 1,
+   "horns": 1
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 880419236,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "zapkit",
+  "name": "Zapkit",
+  "elem": "volt",
+  "cls": "stalker",
+  "cost": 1,
+  "plan": "beast",
+  "col": [
+   "#ffd23d",
+   "#fff7c8",
+   "#4d6bff"
+  ],
+  "look": {
+   "ears": "long",
+   "tail": "bolt",
+   "pattern": "belly"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 3816426912,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "buzzlet",
+  "name": "Buzzlet",
+  "elem": "volt",
+  "cls": "ranger",
+  "cost": 2,
+  "plan": "bug",
+  "col": [
+   "#f2c230",
+   "#3a3a52",
+   "#c8f4ff"
+  ],
+  "look": {
+   "wings": 2,
+   "pattern": "stripes",
+   "fly": 1
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 3439122097,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "ohmling",
+  "name": "Ohmling",
+  "elem": "volt",
+  "cls": "striker",
+  "cost": 3,
+  "plan": "biped",
+  "col": [
+   "#ffe14d",
+   "#2f3a6b",
+   "#73eff6"
+  ],
+  "look": {
+   "ears": "long",
+   "tail": "bolt"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 1558546581,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "stormeel",
+  "name": "Stormeel",
+  "elem": "volt",
+  "cls": "seer",
+  "cost": 4,
+  "plan": "serpent",
+  "col": [
+   "#3d5adf",
+   "#ffe14d",
+   "#ffffff"
+  ],
+  "look": {
+   "crest": 1,
+   "fly": 1
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 1043294520,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "rivet",
+  "name": "Rivet",
+  "elem": "steel",
+  "cls": "striker",
+  "cost": 1,
+  "plan": "beast",
+  "col": [
+   "#8c9bb0",
+   "#dfe8f2",
+   "#ff7a3d"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "thin",
+   "pattern": "plates"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 1214306871,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "pinbeak",
+  "name": "Pinbeak",
+  "elem": "steel",
+  "cls": "ranger",
+  "cost": 2,
+  "plan": "bird",
+  "col": [
+   "#a9b8c8",
+   "#5d6b82",
+   "#ffcd75"
+  ],
+  "look": {
+   "crest": 1
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 1208646501,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "cogling",
+  "name": "Cogling",
+  "elem": "steel",
+  "cls": "bulwark",
+  "cost": 3,
+  "plan": "golem",
+  "col": [
+   "#7c8aa0",
+   "#c8a04a",
+   "#73eff6"
+  ],
+  "look": {
+   "eyes": "one",
+   "pattern": "plates"
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 349257140,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "wrenchit",
+  "name": "Wrenchit",
+  "elem": "steel",
+  "cls": "mender",
+  "cost": 4,
+  "plan": "biped",
+  "col": [
+   "#e8eef4",
+   "#ff6b8a",
+   "#6fe0c8"
+  ],
+  "look": {
+   "ears": "none",
+   "horns": 0,
+   "eyes": "dot",
+   "gem": 1
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 692316073,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "chillit",
+  "name": "Chillit",
+  "elem": "frost",
+  "cls": "seer",
+  "cost": 1,
+  "plan": "bird",
+  "col": [
+   "#cfeeff",
+   "#73b8f6",
+   "#ffcd75"
+  ],
+  "look": {
+   "ears": "point",
+   "eyes": "cute"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 3412060688,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "icecub",
+  "name": "Icecub",
+  "elem": "frost",
+  "cls": "bulwark",
+  "cost": 2,
+  "plan": "beast",
+  "col": [
+   "#f0f8ff",
+   "#9ad4f6",
+   "#3b5dc9"
+  ],
+  "look": {
+   "ears": "round",
+   "tail": "none",
+   "pattern": "belly"
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 3211915218,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "snowpup",
+  "name": "Snowpup",
+  "elem": "frost",
+  "cls": "striker",
+  "cost": 2,
+  "plan": "beast",
+  "col": [
+   "#8fc8f0",
+   "#f4fbff",
+   "#2f4a8a"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "bush",
+   "pattern": "belly"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 4111702299,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "flurrie",
+  "name": "Flurrie",
+  "elem": "frost",
+  "cls": "mender",
+  "cost": 3,
+  "plan": "fairy",
+  "col": [
+   "#e8f6ff",
+   "#9ae0ff",
+   "#c8a0ff"
+  ],
+  "look": {
+   "wings": 2,
+   "fly": 1
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 857201100,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "shiverling",
+  "name": "Shiverling",
+  "elem": "frost",
+  "cls": "stalker",
+  "cost": 4,
+  "plan": "ghost",
+  "col": [
+   "#9ad4f6",
+   "#3b5dc9",
+   "#ffffff"
+  ],
+  "look": {
+   "eyes": "glow",
+   "horns": 1
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 2210510982,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "runelet",
+  "name": "Humlet",
+  "elem": "arcane",
+  "cls": "mender",
+  "cost": 1,
+  "plan": "blob",
+  "col": [
+   "#ff9ad8",
+   "#fff1a8",
+   "#73eff6"
+  ],
+  "look": {
+   "gem": 1,
+   "fly": 1,
+   "eyes": "cute"
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 2423751634,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "glimmer",
+  "name": "Glimmer",
+  "elem": "arcane",
+  "cls": "seer",
+  "cost": 2,
+  "plan": "fairy",
+  "col": [
+   "#ffc8ec",
+   "#fff7c8",
+   "#73eff6"
+  ],
+  "look": {
+   "wings": 2,
+   "fly": 1
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 169931892,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "tomekin",
+  "name": "Tomekin",
+  "elem": "arcane",
+  "cls": "ranger",
+  "cost": 3,
+  "plan": "biped",
+  "col": [
+   "#b06bd9",
+   "#ffe2a8",
+   "#ffcd75"
+  ],
+  "look": {
+   "ears": "point",
+   "horns": 0,
+   "gem": 1
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 3961919040,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "starcub",
+  "name": "Starcub",
+  "elem": "arcane",
+  "cls": "bulwark",
+  "cost": 5,
+  "plan": "beast",
+  "col": [
+   "#4a3a8a",
+   "#ff8ad8",
+   "#fff1a8"
+  ],
+  "look": {
+   "ears": "round",
+   "pattern": "stars",
+   "gem": 1,
+   "tail": "none"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 602838945,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "gloomlet",
+  "name": "Gloomlet",
+  "elem": "void",
+  "cls": "stalker",
+  "cost": 1,
+  "plan": "beast",
+  "col": [
+   "#5a3d8a",
+   "#2a1f4a",
+   "#ff5c7a"
+  ],
+  "look": {
+   "ears": "point",
+   "wings": 1,
+   "tail": "thin",
+   "eyes": "glow"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 4190147260,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "hollowisp",
+  "name": "Hollowisp",
+  "elem": "void",
+  "cls": "seer",
+  "cost": 3,
+  "plan": "ghost",
+  "col": [
+   "#3a2a6b",
+   "#9a6bff",
+   "#73eff6"
+  ],
+  "look": {
+   "eyes": "one"
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 2490997766,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "dreglet",
+  "name": "Dreglet",
+  "elem": "void",
+  "cls": "bulwark",
+  "cost": 4,
+  "plan": "blob",
+  "col": [
+   "#4a2f7a",
+   "#ff5ccd",
+   "#c8f4ff"
+  ],
+  "look": {
+   "horns": 2,
+   "eyes": "many",
+   "spikes": 1
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 300653296,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "riftling",
+  "name": "Riftling",
+  "elem": "void",
+  "cls": "striker",
+  "cost": 5,
+  "plan": "biped",
+  "col": [
+   "#2a1f4a",
+   "#9a6bff",
+   "#ff5c7a"
+  ],
+  "look": {
+   "horns": 2,
+   "wings": 1,
+   "tail": "thin",
+   "eyes": "glow"
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 4240405746,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "ashpup",
+  "name": "Ashpup",
+  "elem": "fire",
+  "cls": "stalker",
+  "cost": 1,
+  "plan": "beast",
+  "col": [
+   "#7a6a6a",
+   "#ffc8a0",
+   "#ff5c3d"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "bush",
+   "pattern": "belly"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 1219956568,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "cinderfly",
+  "name": "Cinderfly",
+  "elem": "fire",
+  "cls": "seer",
+  "cost": 1,
+  "plan": "bug",
+  "col": [
+   "#ff8a3d",
+   "#3a2a2a",
+   "#ffe14d"
+  ],
+  "look": {
+   "wings": 2,
+   "fly": 1,
+   "eyes": "dot"
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 1056967649,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "hearthling",
+  "name": "Hearthling",
+  "elem": "fire",
+  "cls": "mender",
+  "cost": 2,
+  "plan": "blob",
+  "col": [
+   "#ffb347",
+   "#fff1a8",
+   "#ff5c3d"
+  ],
+  "look": {
+   "eyes": "cute",
+   "gem": 1
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 575627249,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "scorchid",
+  "name": "Scorchid",
+  "elem": "fire",
+  "cls": "ranger",
+  "cost": 3,
+  "plan": "plant",
+  "col": [
+   "#d9482b",
+   "#ffc04d",
+   "#5fb04a"
+  ],
+  "look": {
+   "eyes": "dot"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 3018244964,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "slagmaw",
+  "name": "Slagmaw",
+  "elem": "fire",
+  "cls": "striker",
+  "cost": 5,
+  "plan": "serpent",
+  "col": [
+   "#7a2a2a",
+   "#ff8a3d",
+   "#ffe14d"
+  ],
+  "look": {
+   "horns": 2,
+   "crest": 1,
+   "eyes": "glow"
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 2741277785,
+  "elemCol": "#ff7a3d"
+ },
+ {
+  "id": "budlet",
+  "name": "Budlet",
+  "elem": "nature",
+  "cls": "mender",
+  "cost": 1,
+  "plan": "plant",
+  "col": [
+   "#8fd06a",
+   "#fff1a8",
+   "#ff9ad8"
+  ],
+  "look": {
+   "eyes": "cute"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 2436344737,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "briarhog",
+  "name": "Briarhog",
+  "elem": "nature",
+  "cls": "striker",
+  "cost": 2,
+  "plan": "beast",
+  "col": [
+   "#3f6b3a",
+   "#c8e08a",
+   "#ff8ab0"
+  ],
+  "look": {
+   "ears": "point",
+   "spikes": 1,
+   "tail": "thin",
+   "pattern": "stripes"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 2042787971,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "barkhorn",
+  "name": "Barkhorn",
+  "elem": "nature",
+  "cls": "bulwark",
+  "cost": 3,
+  "plan": "golem",
+  "col": [
+   "#6b4a2f",
+   "#7ddc5a",
+   "#ffe2a8"
+  ],
+  "look": {
+   "horns": 2,
+   "pattern": "cracks"
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 2226283234,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "gladewing",
+  "name": "Gladewing",
+  "elem": "nature",
+  "cls": "ranger",
+  "cost": 4,
+  "plan": "bird",
+  "col": [
+   "#3f8a4a",
+   "#f0e08a",
+   "#ff8ab0"
+  ],
+  "look": {
+   "crest": 1
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 3886279985,
+  "elemCol": "#7ddc5a"
+ },
+ {
+  "id": "wattlet",
+  "name": "Wattlet",
+  "elem": "volt",
+  "cls": "striker",
+  "cost": 1,
+  "plan": "biped",
+  "col": [
+   "#ffe14d",
+   "#4d6bff",
+   "#ffffff"
+  ],
+  "look": {
+   "ears": "long",
+   "tail": "bolt"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 3006082778,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "croakwatt",
+  "name": "Croakwatt",
+  "elem": "volt",
+  "cls": "bulwark",
+  "cost": 2,
+  "plan": "blob",
+  "col": [
+   "#4aa8d9",
+   "#ffe14d",
+   "#ffffff"
+  ],
+  "look": {
+   "eyes": "dot",
+   "spikes": 1
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 3949807309,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "ampwing",
+  "name": "Ampwing",
+  "elem": "volt",
+  "cls": "stalker",
+  "cost": 3,
+  "plan": "bird",
+  "col": [
+   "#2f3a6b",
+   "#ffe14d",
+   "#73eff6"
+  ],
+  "look": {
+   "crest": 1,
+   "tail": "bolt"
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 1310664470,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "coilisk",
+  "name": "Coilisk",
+  "elem": "volt",
+  "cls": "mender",
+  "cost": 5,
+  "plan": "serpent",
+  "col": [
+   "#73eff6",
+   "#ffe14d",
+   "#ffffff"
+  ],
+  "look": {
+   "crest": 1,
+   "gem": 1,
+   "fly": 1
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 1857646567,
+  "elemCol": "#ffe14d"
+ },
+ {
+  "id": "tinhop",
+  "name": "Tinhop",
+  "elem": "steel",
+  "cls": "stalker",
+  "cost": 1,
+  "plan": "bug",
+  "col": [
+   "#a9b8c8",
+   "#5d6b82",
+   "#ff7a3d"
+  ],
+  "look": {
+   "eyes": "dot",
+   "pattern": "plates"
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 942717391,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "lodeling",
+  "name": "Lodeling",
+  "elem": "steel",
+  "cls": "seer",
+  "cost": 2,
+  "plan": "ghost",
+  "col": [
+   "#8c9bb0",
+   "#3b5dc9",
+   "#ff5c7a"
+  ],
+  "look": {
+   "eyes": "one"
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 227199151,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "scrapjaw",
+  "name": "Scrapjaw",
+  "elem": "steel",
+  "cls": "striker",
+  "cost": 3,
+  "plan": "beast",
+  "col": [
+   "#6b7688",
+   "#c8a04a",
+   "#ff5c3d"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "thin",
+   "pattern": "plates"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 4042295156,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "glaivern",
+  "name": "Glaivern",
+  "elem": "steel",
+  "cls": "ranger",
+  "cost": 5,
+  "plan": "bird",
+  "col": [
+   "#dfe8f2",
+   "#5d6b82",
+   "#73eff6"
+  ],
+  "look": {
+   "crest": 1,
+   "horns": 1
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 692715253,
+  "elemCol": "#b9c8d8"
+ },
+ {
+  "id": "frostmite",
+  "name": "Frostmite",
+  "elem": "frost",
+  "cls": "ranger",
+  "cost": 1,
+  "plan": "bug",
+  "col": [
+   "#cfeeff",
+   "#73b8f6",
+   "#3b5dc9"
+  ],
+  "look": {
+   "eyes": "many"
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 3111311032,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "driftcap",
+  "name": "Driftcap",
+  "elem": "frost",
+  "cls": "seer",
+  "cost": 2,
+  "plan": "plant",
+  "col": [
+   "#e8f6ff",
+   "#9ad4f6",
+   "#c8a0ff"
+  ],
+  "look": {
+   "eyes": "dot"
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 2957024596,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "sleetcat",
+  "name": "Sleetcat",
+  "elem": "frost",
+  "cls": "stalker",
+  "cost": 3,
+  "plan": "beast",
+  "col": [
+   "#dfeefc",
+   "#8fb8e0",
+   "#ffcd75"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "thin",
+   "pattern": "spots"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 154531000,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "floehorn",
+  "name": "Floehorn",
+  "elem": "frost",
+  "cls": "bulwark",
+  "cost": 4,
+  "plan": "beast",
+  "col": [
+   "#2f4a8a",
+   "#f4fbff",
+   "#73eff6"
+  ],
+  "look": {
+   "ears": "none",
+   "horns": 2,
+   "tail": "none",
+   "pattern": "plates"
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 3003824142,
+  "elemCol": "#73d7f6"
+ },
+ {
+  "id": "wandlet",
+  "name": "Wandlet",
+  "elem": "arcane",
+  "cls": "seer",
+  "cost": 1,
+  "plan": "biped",
+  "col": [
+   "#c8a0ff",
+   "#fff1a8",
+   "#73eff6"
+  ],
+  "look": {
+   "ears": "long",
+   "gem": 1
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 3106428080,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "hexpaw",
+  "name": "Hexpaw",
+  "elem": "arcane",
+  "cls": "stalker",
+  "cost": 2,
+  "plan": "beast",
+  "col": [
+   "#8a5ad9",
+   "#ffc8ec",
+   "#ffcd75"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "bush",
+   "pattern": "stars"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 698881598,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "oraclam",
+  "name": "Oraclam",
+  "elem": "arcane",
+  "cls": "bulwark",
+  "cost": 3,
+  "plan": "blob",
+  "col": [
+   "#b06bd9",
+   "#fff1a8",
+   "#73eff6"
+  ],
+  "look": {
+   "gem": 1,
+   "eyes": "one",
+   "spikes": 1
+  },
+  "tribe": "titan",
+  "feral": false,
+  "seed": 4191408050,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "lullabat",
+  "name": "Lullabat",
+  "elem": "arcane",
+  "cls": "mender",
+  "cost": 4,
+  "plan": "fairy",
+  "col": [
+   "#6b4ab0",
+   "#ffc8ec",
+   "#fff1a8"
+  ],
+  "look": {
+   "wings": 2,
+   "fly": 1,
+   "ears": "point"
+  },
+  "tribe": "sky",
+  "feral": false,
+  "seed": 3539961380,
+  "elemCol": "#ff8ad8"
+ },
+ {
+  "id": "murkit",
+  "name": "Murkit",
+  "elem": "void",
+  "cls": "ranger",
+  "cost": 1,
+  "plan": "ghost",
+  "col": [
+   "#6b4a9a",
+   "#2a1f4a",
+   "#73eff6"
+  ],
+  "look": {
+   "eyes": "dot"
+  },
+  "tribe": null,
+  "feral": true,
+  "seed": 4277802113,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "nullmoth",
+  "name": "Nullmoth",
+  "elem": "void",
+  "cls": "ranger",
+  "cost": 2,
+  "plan": "bug",
+  "col": [
+   "#3a2a6b",
+   "#ff5ccd",
+   "#c8f4ff"
+  ],
+  "look": {
+   "wings": 2,
+   "fly": 1,
+   "pattern": "spots"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 1521152448,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "duskhound",
+  "name": "Duskhound",
+  "elem": "void",
+  "cls": "striker",
+  "cost": 3,
+  "plan": "beast",
+  "col": [
+   "#3a2f5a",
+   "#9a6bff",
+   "#ff5c7a"
+  ],
+  "look": {
+   "ears": "point",
+   "tail": "thin",
+   "eyes": "glow"
+  },
+  "tribe": "pack",
+  "feral": false,
+  "seed": 3879856658,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "shadeling",
+  "name": "Shadeling",
+  "elem": "void",
+  "cls": "mender",
+  "cost": 4,
+  "plan": "ghost",
+  "col": [
+   "#9a6bff",
+   "#3a2a6b",
+   "#fff1a8"
+  ],
+  "look": {
+   "eyes": "cute",
+   "horns": 1
+  },
+  "tribe": "spirit",
+  "feral": false,
+  "seed": 2876547022,
+  "elemCol": "#9a6bff"
+ },
+ {
+  "id": "gravemaw",
+  "name": "Gravemaw",
+  "elem": "void",
+  "cls": "stalker",
+  "cost": 4,
+  "plan": "serpent",
+  "col": [
+   "#2a1f4a",
+   "#ff5ccd",
+   "#9a6bff"
+  ],
+  "look": {
+   "horns": 1,
+   "eyes": "glow"
+  },
+  "tribe": null,
+  "feral": false,
+  "seed": 1828220297,
+  "elemCol": "#9a6bff"
+ }
+]

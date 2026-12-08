@@ -189,8 +189,8 @@ game deals random loot again; a test keeps that path working.
     everything beside the target), **Spirit** (mana and health whenever anything falls).
   - A creature with a **single trait is Feral**: +20% health and damage, at the price of fitting fewer teams.
     Three-trait creatures are the opposite trade. Aspects and crests can add a trait, never past three.
-- **60 hand-specified species**, each with its own ability, drawn by a procedural sprite
-  generator, plus **anomalies**: seeded one-off species that each zone breeds, so the roster never ends.
+- **60 hand-specified species**, each with its own ability and its own rendered model, plus **anomalies**:
+  seeded one-off species that each zone breeds and a procedural sprite generator draws, so the roster never ends.
 - **Quirks** (one or two per creature), **aspects** (an extra element, where there is room), **shinies**.
 - **Items**: 6 components, 21 forged items and 7 crests, two held per creature, and an item on the right
   creature is worth far more than on the wrong one.
@@ -212,12 +212,20 @@ game deals random loot again; a test keeps that path working.
   sides, a box is bevelled, a triangle is a low pyramid), each face takes one tone from a lamp up and to the
   left, parts in front drop a hard shadow on those behind, and the whole gets one thin outline. Icons are
   hard-edged with cut corners, panels and buttons are flat plates with two corners cut, and text is set in
-  Chakra Petch (bundled) with a hard drop shadow. There are no image or audio assets: every sprite is generated
-  and every sound is synthesised with WebAudio on the device.
+  Chakra Petch (bundled) with a hard drop shadow. Apart from the sixty creatures there are no image or audio
+  assets: every other sprite is generated and every sound is synthesised with WebAudio on the device.
+- **The sixty species are renders of low-poly models**, one picture each in `art/creatures/`. Blender builds
+  every model from a script (`tools/blender/creatures.py`) out of the same facts the drawn sprites used: the
+  body plan, the three colours and the `look`. So they keep the faceted look, lit from the upper left with one
+  thin outline, and gain real ears, tails, wings, armour and eyes. Anomalies, which are endless, are still
+  drawn by the sprite generator.
+
+  ![the sixty](docs/creatures.png)
+
 - **Creature art can be replaced a species at a time.** Every creature frame is made in one place
   (`atlas.monSp` in `src/gfx/sprites.js`) and drawn into the world in one place (`World.mon` in
-  `src/gfx/world.js`). A PNG dropped in `art/creatures/` as `<species>.png` is used instead of the drawn
-  sprite everywhere that creature appears, which is how renders of 3-D models come in. Since stars only change
+  `src/gfx/world.js`). A PNG in `art/creatures/` as `<species>.png` is used instead of the drawn sprite
+  everywhere that creature appears; take one away and the creature draws itself again. Since stars only change
   size, one picture (or one model) per species is all there is to make; see `art/creatures/README.md`.
 - `src/sim/` is DOM-free and deterministic (seeded): `battle.js` (the auto-battler), `run.js` (the
   expedition: zones, catching, merging, shop, the forge, relics), `zone.js` (map generation and pathfinding).
@@ -232,10 +240,11 @@ npm install
 npm run dev        # Vite dev server (entry: dev.html)
 npm run sim        # headless bot: node tools/sim.mjs [runs] [ascension] [auto|careless|careful] [hearts] [first seed]
 npm run deploy     # single-file build -> index.html at the repo root
-npm test           # the rules that must not drift (26 assert-based checks)
+npm test           # the rules that must not drift (28 assert-based checks)
 node tools/levers.mjs 150      # how far each decision moves an even fight
 node tools/tune.mjs 10 400 9   # refit the enemy trim to target win rates
-node tools/sheet.mjs out.png   # contact sheet of every species at its three sizes
+node tools/sheet.mjs out.png   # contact sheet of every species as the generator draws it, at its three sizes
+blender -b -P tools/blender/creatures.py -- all   # render the sixty pictures again (see art/creatures/README.md)
 ```
 
 ## Balance

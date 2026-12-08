@@ -179,7 +179,7 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
   // they grow, so a three-star is as crisp as a one-star.
   atlas.monSp = (spId, star, aspect, shiny) => {
     const k = atlas.monKey(spId, star, aspect, shiny);
-    if (!frames[k]) { const art = atlas.art[spId], im = art ? art(aspect, shiny) : drawCreature(getSpecies(spId), 1, { aspect, shiny, k: TEXELS[star] }); put(k, { ...im, s: im.s / GROW[star] }); }
+    if (!frames[k]) { const art = atlas.art[spId], im = art ? art(aspect, shiny, star) : drawCreature(getSpecies(spId), 1, { aspect, shiny, k: TEXELS[star] }); put(k, { ...im, s: im.s / GROW[star] }); }
     return k;
   };
   return atlas;

@@ -1,5 +1,6 @@
 // node tools/test.mjs : the rules that must not drift. Plain asserts, no framework.
 import assert from 'assert';
+import { readdirSync, readFileSync } from 'fs';
 import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, autoEquip, autoForge, tryCatch, teamCap, fielded, equip, unequip, combine, fuseOn, rollLoot, rollShop, shop, openChest, takeChoice, nextZone, foeTeam, TUNE, starterOf, oddsOf, prizeOf, leapPlan, intel, SHAPES, genZone } from '../src/sim/run.js';
 import { Battle, teamTraits, monTraits, monStats, abScale } from '../src/sim/battle.js';
 import { itemFit, makeItem, makePart, makeMade, itemStats, itemLines, suits, GEAR, PARTS, COMMON_PARTS, RECIPES, recipeOf, POWERS } from '../src/data/items.js';
@@ -12,6 +13,11 @@ import { buildMap, findPath, walkable } from '../src/sim/zone.js';
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
 
 t('every species is well formed', () => { assert.equal(SPECIES_IDS.length, 60); assert.equal(new Set(SPECIES_IDS.map(id => getSpecies(id).names[0])).size, 60); for (const id of SPECIES_IDS) { const sp = getSpecies(id); assert(sp.names.length >= 1 && sp.ab && sp.ab.name && ELEMS.includes(sp.elem), id); } for (const id of STARTERS) assert(getSpecies(id), id); });
+t('every picture is of a species, and the modeller has the bestiary as it stands', () => {
+  const dir = new URL('../art/creatures/', import.meta.url), pics = readdirSync(dir).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)); for (const id of pics) assert(SPECIES_IDS.includes(id), 'a picture of no species: ' + id);
+  const told = JSON.parse(readFileSync(new URL('./blender/species.json', import.meta.url), 'utf8')), hex = c => '#' + c.toString(16).padStart(6, '0'); assert.equal(told.length, SPECIES_IDS.length);
+  for (const s of told) { const sp = getSpecies(s.id); assert(sp && s.plan === sp.plan && s.elem === sp.elem && String(s.col) === String(sp.col.map(hex)) && JSON.stringify(s.look) === JSON.stringify(sp.look), 'tools/blender/species.json is stale (node tools/blender/export-species.mjs): ' + s.id); }
+});
 t('the element wheel is balanced', () => { for (const a of ELEMS) { assert.equal(ELEMS.filter(b => beats(a, b)).length, 2); assert.equal(ELEMS.filter(b => beats(b, a)).length, 2); for (const b of ELEMS) assert(!(beats(a, b) && beats(b, a))); } });
 t('the camp restocks free after every fight, unless frozen, and frozen stock crosses the gate', () => {
   const run = newRun({ seed: 77 }); rollShop(run); const ids = () => run.z.shop.mons.map(m => m && m.uid).join();
