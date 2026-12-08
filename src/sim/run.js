@@ -3,7 +3,7 @@
 import { rng, mix32, clamp } from '../rng.js';
 import { COLS, ROWS, HALF, ELEMS, ALL_TRAITS, MAX_TRAITS } from '../data/core.js';
 import { SPECIES, SPECIES_IDS, getSpecies, anomaly, spName } from '../data/species.js';
-import { makeItem, sellValue, itemScore, itemFit, CHARMS, CATCH_BASE, GEAR, PARTS, COMMON_PARTS, RECIPES, recipeOf, makePart, makeMade, isPart, fuse, newUid, CLASS_JOB } from '../data/items.js';
+import { makeItem, sellValue, itemScore, itemFit, CHARMS, CATCH_BASE, GEAR, PARTS, COMMON_PARTS, RECIPES, recipeOf, makePart, makeMade, isPart, fuse, newUid, CLASS_JOB, POWERS } from '../data/items.js';
 import { rollQuirks, RELICS, RELIC_IDS, QUIRKS } from '../data/relics.js';
 import { Battle, teamTraits, monTraits } from './battle.js';
 import { buildMap, BIOMES, T, walkable, MAP_W } from './zone.js';
@@ -338,14 +338,17 @@ export function autoEquip(run) {
   run.bag = all;
 }
 
+// A crest is wasted on a creature that already counts for its trait, whether that is its own, an aspect's or another crest's.
+const wasted = (m, it) => !!(it.pow && POWERS[it.pow].emblem) && monTraits(m).includes(POWERS[it.pow].emblem);
 // The forge's EQUIP BEST. It never forges and never takes anything out of the paws of a creature on the board: it clears
 // the bench, then fills empty paws from the bag, finished items first, each going to whoever makes the most of it.
+// A crest only goes to a creature it gives a trait to, and stays in the bag when there is none.
 function handOut(run) {
   for (const m of run.party) if (!m.slot) for (let s = 0; s < 2; s++) if (m.gear[s]) { run.bag.push(m.gear[s]); m.gear[s] = null; }
   const order = fielded(run).sort((a, b) => monPower(b) - monPower(a));
   for (const made of [true, false]) for (let pass = 0; pass < 2; pass++) for (const m of order) {
     const s = m.gear.indexOf(null); if (s < 0) continue; const cls = getSpecies(m.sp).cls, lone = m.gear.some(isPart);
-    let bi = -1, bv = 0; run.bag.forEach((it, i) => { if (isPart(it) ? made || lone || !Object.keys(it.st).length : !made) return; const v = itemFit(it, cls); if (v > bv) { bv = v; bi = i; } });
+    let bi = -1, bv = 0; run.bag.forEach((it, i) => { if (isPart(it) ? made || lone || !Object.keys(it.st).length : !made || wasted(m, it)) return; const v = itemFit(it, cls); if (v > bv) { bv = v; bi = i; } });
     if (bi >= 0) m.gear[s] = run.bag.splice(bi, 1)[0];
   }
 }
@@ -354,8 +357,8 @@ function handOut(run) {
 export function autoForge(run) {
   const order = fielded(run).sort((a, b) => monPower(b) - monPower(a)), parts = () => run.bag.filter(isPart);
   for (const m of order) for (let guard = 0; guard < 2; guard++) {
-    const cls = getSpecies(m.sp).cls, lone = m.gear.find(isPart), P = parts(), room = monTraits(m).length < MAX_TRAITS;
-    const worth = (a, b) => { const R = recipeOf(a.part, b.part); return R.pow && R.pow.startsWith('em_') && !room ? 0 : itemFit(fuse(a, b), cls); };
+    const cls = getSpecies(m.sp).cls, lone = m.gear.find(isPart), P = parts();
+    const worth = (a, b) => { const it = fuse(a, b); return wasted(m, it) ? 0 : itemFit(it, cls); };
     if (lone) { let best = null, bv = 0; for (const p of P) { const v = worth(lone, p); if (v > bv) { bv = v; best = p; } } if (best) equip(run, m.uid, best.uid); else break; }
     else if (m.gear.includes(null) && P.length >= 2) { let best = null, bv = 0; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const v = worth(P[i], P[j]); if (v > bv) { bv = v; best = [P[i], P[j]]; } } if (!best) break; equip(run, m.uid, best[0].uid); equip(run, m.uid, best[1].uid); }
     else break;
@@ -406,7 +409,7 @@ export function openChest(run, e) {
 export function takeChoice(run, i) { const it = run.choice && run.choice[i]; run.choice = null; if (!it) return null; run.stats.loot++; run.bag.push(it); return it; }
 export const BOONS = {
   relic: { name: 'Old Relic', d: 'Take the relic resting on the altar.', icon: 'r_note' },
-  splice: { name: 'Splice', d: 'One creature with room for another trait takes on a second element, for good.', pick: m => !m.aspect && monTraits(m).length < MAX_TRAITS, icon: 'b_splice' },
+  splice: { name: 'Splice', d: 'One creature with fewer than three traits of its own takes on a second element, for good.', pick: m => !m.aspect && getSpecies(m.sp).traits.length < MAX_TRAITS, icon: 'b_splice' },
   evolve: { name: 'Spring of Growth', d: 'A one-star creature gains a star on the spot.', pick: m => m.star === 1, icon: 'b_evolve' },
   pact: { name: 'Blood Pact', get d() { return GEAR.forge ? 'Lose a heart. Gain a Sigil: forged with any component, it makes a crest.' : 'Lose a heart. Gain a legendary.'; }, can: run => run.hearts > 1, icon: 'b_pact' },
   vigor: { name: 'Wellspring', d: '+1 max heart, and all hearts restored.', icon: 'r_heart' },

@@ -39,9 +39,9 @@ export function foeExtra(mul, boss) {
 }
 // which traits a creature counts for
 export function monTraits(mon) {
-  const t = getSpecies(mon.sp).traits.slice();                                    // one to three of its own; aspects and crests fill what room is left
+  const t = getSpecies(mon.sp).traits.slice();                                    // one to three of its own; an aspect fills what room is left,
   if (mon.aspect && t.length < MAX_TRAITS && !t.includes(mon.aspect)) t.push(mon.aspect);
-  for (const it of mon.gear || []) if (it && it.pow && POWERS[it.pow].emblem && t.length < MAX_TRAITS && !t.includes(POWERS[it.pow].emblem)) t.push(POWERS[it.pow].emblem);
+  for (const it of mon.gear || []) if (it && it.pow && POWERS[it.pow].emblem && !t.includes(POWERS[it.pow].emblem)) t.push(POWERS[it.pow].emblem);   // and each crest adds one more, room or not
   return t;
 }
 // { trait: { count, tier } } for a set of fielded creatures. Distinct species only, as in any auto-battler.

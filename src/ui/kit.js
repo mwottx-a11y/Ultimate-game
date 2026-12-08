@@ -31,7 +31,8 @@ export function txt(scene, parent, x, y, str, size = 14, color = C.text, ox = 0.
 }
 // An atlas image, sized in art units: scale 2 draws a 7-unit glyph 14 design units wide whatever resolution the
   // atlas holds it at. Use this (never scene.add.image) for anything from the atlas; i.u converts a scale.
-export function img(scene, parent, x, y, frame, scale = 2, tint) { const f = G.atlas.frames[frame], i = scene.add.image(x, y, 'atlas', frame); i.u = 1 / ((f && f.s) || 1); i.setScale(scale * i.u); if (tint !== undefined) i.setTint(tint); if (parent) parent.add(i); return i; }
+  // A tint colours a white glyph; a picture in full colour (frame.full) keeps its own colours.
+export function img(scene, parent, x, y, frame, scale = 2, tint) { const f = G.atlas.frames[frame], i = scene.add.image(x, y, 'atlas', frame); i.u = 1 / ((f && f.s) || 1); i.setScale(scale * i.u); if (tint !== undefined && !(f && f.full)) i.setTint(tint); if (parent) parent.add(i); return i; }
 // A flat plate with two opposite corners cut off (top left, bottom right). Nothing in the UI is rounded.
 const plate = (g, x, y, w, h, c) => g.fillPoints([{ x: x + c, y }, { x: x + w, y }, { x: x + w, y: y + h - c }, { x: x + w - c, y: y + h }, { x, y: y + h }, { x, y: y + c }], true);
 export function box(g, x, y, w, h, fill, border, a = 1, cut) {

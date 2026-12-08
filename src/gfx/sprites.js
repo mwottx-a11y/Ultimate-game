@@ -123,7 +123,8 @@ function scenery() {
 }
 
 // font: the UI's font family, for the damage digits (pass null where there is no real canvas text)
-export function buildAtlas(doc = typeof document !== 'undefined' ? document : null, font = 'sans-serif') {
+// skip: the frames that have a finished picture waiting (see art.js). They are left undrawn, and kept in atlas.lazy.
+export function buildAtlas(doc = typeof document !== 'undefined' ? document : null, font = 'sans-serif', skip = null) {
   const SIZE = 2048, cv = doc.createElement('canvas'); cv.width = cv.height = SIZE;
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   const frames = {}, atlas = { canvas: cv, ctx, frames, size: SIZE, version: 0, listeners: [] };
@@ -136,10 +137,12 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
     const f = { x: cx, y: cy, w, h, s }; frames[name] = f; cx += w + 2; rowH = Math.max(rowH, h); return f;
   };
   // s (on the image, and kept on the frame) is how many texels make one art unit: sizes on screen are frame size / s
-  const put = (name, img) => { if (frames[name]) return frames[name]; const f = alloc(name, img.w, img.h, img.s || 1); const id = ctx.createImageData(img.w, img.h); id.data.set(img.data); ctx.putImageData(id, f.x, f.y); if (img.fly) f.fly = true; atlas.version++; for (const l of atlas.listeners) l(name, f); return f; };
+  const put = (name, img) => { if (frames[name]) return frames[name]; const f = alloc(name, img.w, img.h, img.s || 1); const id = ctx.createImageData(img.w, img.h); id.data.set(img.data); ctx.putImageData(id, f.x, f.y); if (img.fly) f.fly = true; if (img.full) f.full = true; atlas.version++; for (const l of atlas.listeners) l(name, f); return f; };
   atlas.put = put;
-  const sc = scenery(); for (const k in sc) put(k, sc[k]);
-  for (let i = 0; i < PEOPLE_N; i++) PEOPLE_PAL.forEach((pal, j) => put(`npc${i}_${j}`, person(i, pal)));
+  // lazy[name] = { units: how tall the drawing is in art units, make: the drawing }, for what a picture will stand in for
+  const lazy = atlas.lazy = {}, own = (name, units, make) => { if (skip && skip.has(name)) lazy[name] = { units, make }; else put(name, make()); };
+  const sc = scenery(); for (const k in sc) own(k, sc[k].h / sc[k].s, () => sc[k]);
+  for (let i = 0; i < PEOPLE_N; i++) PEOPLE_PAL.forEach((pal, j) => own(`npc${i}_${j}`, 19, () => person(i, pal)));
   for (const k in G) put('g_' + k, k === 'star' ? polyGlyph(STAR) : glyph(G[k]));
   for (const k in ICON) if (!frames[k]) frames[k] = frames['g_' + ICON[k]];
   // damage digits: real type, white with a dark edge, tinted where they are used
@@ -168,8 +171,8 @@ export function buildAtlas(doc = typeof document !== 'undefined' ? document : nu
   shape('spark', 64, 16, (d, u, v) => cl(1.4 - Math.abs(u) * Math.abs(v) * 60 - d * 0.5) * cl((0.97 - d) * 8));
   shape('beam', 32, 8, (d, u, v) => 1 - Math.abs(v));
 
-  // creatures, on demand
-  cx = 2; cy += rowH + 2; rowH = 0; dyn = { y: cy };
+  // creatures, on demand, below everything else. seal() draws that line: call it again after adding frames that are to stay
+  atlas.seal = () => { cx = 2; cy += rowH + 2; rowH = 0; dyn = { y: cy }; return SIZE - cy; }; atlas.seal();
   atlas.monKey = (spId, star, aspect, shiny) => `mon:${spId}:${star}:${aspect || ''}:${shiny ? 1 : 0}`;
   atlas.mon = m => atlas.monSp(m.sp, m.star, m.aspect, m.shiny);
   // every creature frame is made here: from finished art where a form has some (see art.js), drawn otherwise

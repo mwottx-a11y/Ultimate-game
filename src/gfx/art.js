@@ -45,3 +45,27 @@ export async function loadArt(atlas, doc = document) {
   }));
   return n;
 }
+
+// Everything else with a finished picture: items, charms, relics, boons, what stands in the world and the people in it
+// (art/things/, in full colour) and the emblems the game tints (art/glyphs/, in white clay). A picture is named for the
+// atlas frame it stands in for (i_fang, r_tent, tree, npc0_3, e_fire...); a forged item, which had no frame of its own, is
+// it_<a>_<b>. See tools/blender/things.py, which makes them all.
+const THINGS = import.meta.glob('../../art/things/*.png', { eager: true, query: '?url', import: 'default' }), GLYPHS = import.meta.glob('../../art/glyphs/*.png', { eager: true, query: '?url', import: 'default' });
+const frameOf = path => (/([a-z0-9_]+)\.png$/i.exec(path) || [])[1];
+export const ART_FRAMES = new Set([...Object.keys(THINGS), ...Object.keys(GLYPHS)].map(frameOf));      // for buildAtlas: do not draw these
+export async function loadThings(atlas, doc = document) {
+  const got = [], one = async (path, url, full) => {
+    const name = frameOf(path), im = new Image(); im.src = url;
+    try { await im.decode(); got.push({ name, im, full }); } catch (e) { if (atlas.lazy[name]) atlas.put(name, atlas.lazy[name].make()); }    // unreadable: the drawing, as before
+  };
+  await Promise.all([...Object.entries(THINGS).map(([p, u]) => one(p, u, true)), ...Object.entries(GLYPHS).map(([p, u]) => one(p, u, false))]);
+  // tallest first, so that the atlas's rows are each of one height and little of it is wasted
+  for (const { name, im, full } of got.sort((a, b) => b.im.naturalHeight - a.im.naturalHeight || (a.name < b.name ? -1 : 1))) {
+    const lazy = atlas.lazy[name], old = atlas.frames[name], w = im.naturalWidth, h = im.naturalHeight, cv = doc.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0);
+    // as tall, in art units, as what it replaces (an icon is 7), so nothing that draws it has to know
+    const units = lazy ? lazy.units : old ? old.h / old.s : 7;
+    delete atlas.frames[name]; atlas.put(name, { w, h, data: c.getImageData(0, 0, w, h).data, s: h / units, full });
+  }
+  atlas.seal();                                         // creatures go below these
+  return got.length;
+}

@@ -58,9 +58,9 @@ export const POWERS = {
   twin: { name: 'Mirror Shard', d: 'Enters battle with a half-strength reflection of itself.' },
   laststand: { name: 'Last Stand', d: 'Below 35% health, takes 45% less damage.' },
 };
-for (const e of ELEMS) POWERS['em_' + e] = { name: ELEM[e].name + ' Crest', d: `The holder also counts as ${ELEM[e].name} (a creature holds 3 traits at most).`, emblem: e };
-for (const t of TRIBES) POWERS['em_' + t] = { name: TRIBE[t].name + ' Crest', d: `The holder also joins the ${TRIBE[t].name} tribe (a creature holds 3 traits at most).`, emblem: t };
-for (const c of CLASSES) POWERS['em_' + c] = { name: CLASS[c].name + ' Crest', d: `The holder also counts as a ${CLASS[c].name} (a creature holds 3 traits at most).`, emblem: c };
+for (const e of ELEMS) POWERS['em_' + e] = { name: ELEM[e].name + ' Crest', d: `The holder also counts as ${ELEM[e].name}.`, emblem: e };
+for (const t of TRIBES) POWERS['em_' + t] = { name: TRIBE[t].name + ' Crest', d: `The holder also joins the ${TRIBE[t].name} tribe.`, emblem: t };
+for (const c of CLASSES) POWERS['em_' + c] = { name: CLASS[c].name + ' Crest', d: `The holder also counts as a ${CLASS[c].name}.`, emblem: c };
 export const POWER_IDS = Object.keys(POWERS);
 
 const scale = ilvl => 1 + 0.06 * (ilvl - 1);
@@ -151,6 +151,8 @@ function forgeLines(it) {
 // the one line that tells a finished item from its neighbours: its power, or else the stat only it has
 export const itemBrief = it => { if (it.kind !== 'made') return itemLines(it).slice(0, 2).join(' · '); const R = recipeOf(it.parts[0], it.parts[1]); return R.pow ? POWERS[R.pow].d : Object.keys(R.st).map(k => STATS[k].fmt(R.st[k])).join(' · '); };
 export const itemIcons = it => (it.kind === 'made' ? it.parts.map(p => PARTS[p].icon) : [it.kind === 'part' ? PARTS[it.part].icon : BASE[it.base].icon]);
+// the frame of a forged item's own picture (there is one if art/things/ has it: see gfx/art.js)
+export const itemArt = it => (it.kind === 'made' ? `it_${it.parts[0]}_${it.parts[1]}` : null);
 export const itemKind = it => (it.kind === 'part' ? (PARTS[it.part].rare ? 'Rare component' : 'Component') : it.kind === 'made' ? `Forged from ${PARTS[it.parts[0]].name} and ${PARTS[it.parts[1]].name}` : `${RARITIES[it.rar].name} ${BASE[it.base].name}`);
 // one component's worth of each stat, so that scores add up the same way whatever an item is made of
 const REF = { adPct: 18, asPct: 15, ap: 22, mana0: 15, armor: 44, ward: 44, hpPct: 20, crit: 25, critDmg: 40, ls: 18, manaGain: 30, dmgPct: 18, dr: 14, regen: 2.5 };

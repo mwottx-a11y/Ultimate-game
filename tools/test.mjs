@@ -1,9 +1,9 @@
 // node tools/test.mjs : the rules that must not drift. Plain asserts, no framework.
 import assert from 'assert';
 import { readdirSync, readFileSync } from 'fs';
-import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, autoEquip, autoForge, tryCatch, teamCap, fielded, equip, unequip, combine, fuseOn, rollLoot, rollShop, shop, openChest, takeChoice, nextZone, foeTeam, TUNE, starterOf, oddsOf, prizeOf, leapPlan, intel, SHAPES, genZone } from '../src/sim/run.js';
+import { newRun, makeMon, addMon, makeBattle, afterBattle, autoPlace, autoEquip, autoForge, tryCatch, teamCap, fielded, equip, unequip, combine, fuseOn, rollLoot, rollShop, shop, openChest, takeChoice, nextZone, BOONS, foeTeam, TUNE, starterOf, oddsOf, prizeOf, leapPlan, intel, SHAPES, genZone } from '../src/sim/run.js';
 import { Battle, teamTraits, monTraits, monStats, abScale } from '../src/sim/battle.js';
-import { itemFit, makeItem, makePart, makeMade, itemStats, itemLines, suits, GEAR, PARTS, COMMON_PARTS, RECIPES, recipeOf, POWERS } from '../src/data/items.js';
+import { itemFit, makeItem, makePart, makeMade, itemStats, itemLines, suits, GEAR, PARTS, PART_IDS, COMMON_PARTS, RECIPES, recipeOf, POWERS, CHARMS, itemArt } from '../src/data/items.js';
 import { rng } from '../src/rng.js';
 import { RELICS, RELIC_WAS } from '../src/data/relics.js';
 import { SPECIES_IDS, getSpecies, anomaly, STARTERS } from '../src/data/species.js';
@@ -17,6 +17,14 @@ t('every picture is of a species, and the modeller has the bestiary as it stands
   const dir = new URL('../art/creatures/', import.meta.url), pics = readdirSync(dir).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)); for (const id of pics) assert(SPECIES_IDS.includes(id), 'a picture of no species: ' + id);
   const told = JSON.parse(readFileSync(new URL('./blender/species.json', import.meta.url), 'utf8')), hex = c => '#' + c.toString(16).padStart(6, '0'); assert.equal(told.length, SPECIES_IDS.length);
   for (const s of told) { const sp = getSpecies(s.id); assert(sp && s.plan === sp.plan && s.elem === sp.elem && String(s.col) === String(sp.col.map(hex)) && JSON.stringify(s.look) === JSON.stringify(sp.look), 'tools/blender/species.json is stale (node tools/blender/export-species.mjs): ' + s.id); }
+});
+t('every component, forged item, charm, relic and boon has its picture, and no item picture is of a recipe that is gone', () => {
+  const ls = d => readdirSync(new URL(d, import.meta.url)).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)), things = ls('../art/things/'), have = new Set([...things, ...ls('../art/glyphs/')]);
+  const made = new Set(); for (const a of PART_IDS) for (const b of PART_IDS) made.add(itemArt(makeMade(a, b))); assert.equal(made.size, 28);
+  const want = [...PART_IDS.map(id => PARTS[id].icon), ...made, ...CHARMS.map(c => c.icon), ...Object.values(RELICS).map(R => R.icon), ...Object.values(BOONS).map(B => B.icon)];
+  for (const f of want) assert(have.has(f), 'no picture (tools/blender/things.py): ' + f);
+  for (const f of things) if (f.startsWith('it_')) assert(made.has(f), 'a picture of no recipe: ' + f);
+  assert.equal(itemArt(makePart('fang')), null);
 });
 t('the element wheel is balanced', () => { for (const a of ELEMS) { assert.equal(ELEMS.filter(b => beats(a, b)).length, 2); assert.equal(ELEMS.filter(b => beats(b, a)).length, 2); for (const b of ELEMS) assert(!(beats(a, b) && beats(b, a))); } });
 t('the camp restocks free after every fight, unless frozen, and frozen stock crosses the gate', () => {
@@ -56,7 +64,31 @@ t('every creature has one to three traits, and every trait can be woken', () => 
   for (const k of ALL_TRAITS) assert(TRAITS[k] && members[k] >= TRAITS[k].n[0], k + ' ' + members[k]);
   for (let s = 1; s <= 200; s++) { const a = anomaly(s * 977); assert(a.traits.length >= 1 && a.traits.length <= 3, a.id); }
 });
-t('aspects and crests never push a creature past three traits, and one trait means feral', () => {
+t('a crest adds a trait to a creature that already has three, and to anything else', () => {
+  const r = rng(4), three = makeMon(r, 'zapkit', { aspect: null, quirks: [] }), two = makeMon(r, 'cindkit', { aspect: 'frost', quirks: [] }), one = makeMon(r, 'burrkin', { aspect: null, quirks: [] }), own = monTraits(three);
+  assert.equal(own.length, 3); three.gear[0] = makeMade('fang', 'sigil'); assert.deepEqual(monTraits(three), [...own, 'fire']);
+  three.gear[1] = makeMade('sigil', 'sigil'); assert.deepEqual(monTraits(three), [...own, 'fire', 'void']);                      // two paws, so five traits at the very most
+  three.gear[1] = makeMade('claw', 'sigil'); assert.deepEqual(monTraits(three), [...own, 'fire'], 'a crest for a trait it has adds nothing');
+  two.gear[0] = makeMade('shell', 'sigil'); assert.deepEqual(monTraits(two), ['fire', 'striker', 'frost', 'steel'], 'the crest does not take the aspect\'s place');
+  assert.equal(teamTraits([three, two], []).fire.count, 2); assert.equal(teamTraits([three, two], []).steel.count, 1);
+  assert.equal(monStats(one).dmgPct, 20); one.gear[0] = makeMade('hide', 'sigil'); assert.deepEqual(monTraits(one), ['nature', 'frost']); assert.equal(monStats(one).dmgPct, 0, 'a crest costs a feral its bonus');
+  const run = newRun({ seed: 9, starter: 'zapkit' }), m = run.party[0]; run.bag.push(makePart('sigil'), makePart('fang')); autoForge(run); assert(monTraits(m).includes('fire') && monTraits(m).length === 4, 'the bot would not forge a crest for a three-trait creature');
+});
+t('the bots and EQUIP BEST never give a creature a crest for a trait it has', () => {
+  const crest = it => it && it.kind === 'made' && POWERS[it.pow] && POWERS[it.pow].emblem, r = rng(4);
+  const run = newRun({ seed: 6, starter: 'cindkit' }), cind = run.party[0], a = makeMade('fang', 'sigil'); run.bag.push(a); autoEquip(run);
+  assert(!cind.gear.some(Boolean) && run.bag.includes(a), 'a Fire creature was handed the Fire Crest');
+  const zap = makeMon(r, 'zapkit', { aspect: null, quirks: [] }); addMon(run, zap); run.rank = 3; autoPlace(run); assert(zap.slot); autoEquip(run);
+  assert(zap.gear.includes(a) && !cind.gear.some(Boolean), 'the crest did not go to the one it gives a trait to');
+  const b = makeMade('sigil', 'fang'), c = makeMade('claw', 'sigil'); run.bag.push(b, c); autoEquip(run); autoForge(run);
+  assert(run.bag.includes(b) && !zap.gear.includes(c) && cind.gear.includes(c), 'a second Fire Crest, or a Volt Crest on a Volt creature');
+  const lone = newRun({ seed: 6, starter: 'cindkit' }); lone.bag.push(makePart('sigil'), makePart('fang')); autoForge(lone);
+  assert(!lone.party[0].gear.some(crest) && lone.bag.some(it => it.part === 'sigil'), 'the bot forged a Fire Crest for a Fire creature');
+  for (let s = 1; s <= 12; s++) { const R2 = newRun({ seed: s, starter: STARTERS[s % STARTERS.length] }), q = rng(s); for (let k = 0; k < 5; k++) addMon(R2, makeMon(q, q.pick(SPECIES_IDS), {})); R2.rank = 6; autoPlace(R2);
+    for (let k = 0; k < 4; k++) R2.bag.push(makePart('sigil'), makePart(q.pick(COMMON_PARTS)), makeMade(q.pick(COMMON_PARTS), 'sigil')); autoForge(R2);
+    for (const m of R2.party) for (const it of m.gear) if (crest(it)) { const rest = { ...m, gear: m.gear.filter(x => x !== it) }; assert(!monTraits(rest).includes(POWERS[it.pow].emblem), `seed ${s}: ${m.sp} holds a wasted ${it.name}`); } }
+});
+t('aspects never push a creature past three traits, and one trait means feral', () => {
   const r = rng(4), three = makeMon(r, 'zapkit', { aspect: 'fire', quirks: [] }), two = makeMon(r, 'cindkit', { aspect: 'frost', quirks: [] }), one = makeMon(r, 'burrkin', { aspect: null, quirks: [] }), spliced = makeMon(r, 'burrkin', { aspect: 'fire', quirks: [] });
   assert.equal(monTraits(three).length, 3); assert(!monTraits(three).includes('fire')); assert.deepEqual(monTraits(two), ['fire', 'striker', 'frost']); assert.deepEqual(monTraits(one), ['nature']);
   assert(monStats(one).hp > monStats(spliced).hp, 'feral bonus'); assert.equal(monStats(one).dmgPct, 20); assert.equal(monStats(spliced).dmgPct, 0);

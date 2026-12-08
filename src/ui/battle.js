@@ -7,7 +7,7 @@ import { foeTeam, foeMul, intel, leapPlan, wardenOf, fielded, benched, teamCap, 
 import { teamTraits, monTraits, monStats, abScale, foeExtra, TPS } from '../sim/battle.js';
 import { getSpecies, spName, abilityText } from '../data/species.js';
 import { ELEM, TRAIT, TRAITS, COLS, ROWS, HALF, cellX, cellZ, beats, RARITY_CSS, traitKind } from '../data/core.js';
-import { CHARMS, RARITIES, itemIcons } from '../data/items.js';
+import { CHARMS, RARITIES, itemIcons, itemArt } from '../data/items.js';
 import { GROW } from '../gfx/sprites.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
 import { save, persist } from '../save.js';
@@ -249,7 +249,7 @@ export class BattleScene extends Phaser.Scene {
   update(time, ms) {
     const dt = Math.min(0.05, ms / 1000), run = this.run; if (!run || !this.ent) return;
     const v = { units: [], bench: null, benchN: 0, benchPos, side: SIDE * 2 / this.m.UW, hover: this.hover, cells: null, drag: null, beat: G.cond.pulse, drop: false }, A = G.atlas, d = this.drag && this.drag.moved ? this.drag : null;
-    const held = mon => (mon.gear || []).filter(Boolean).map(it => ({ icons: itemIcons(it), c: RARITIES[it.rar].c })), de = d ? getSpecies(d.mon.sp).elem : null;
+    const held = mon => (mon.gear || []).filter(Boolean).map(it => { const art = itemArt(it), icons = art && A.frames[art] ? [art] : itemIcons(it); return { icons, c: A.frames[icons[0]].full ? 0xffffff : RARITIES[it.rar].c }; }), de = d ? getSpecies(d.mon.sp).elem : null;
     const F = this.focus, Lk = this.look, who = mon => { const sp = getSpecies(mon.sp), has = F && monTraits(mon).includes(F); return { cls: sp.cls, feral: sp.feral, lit: has ? TRAIT[F].c : Lk && Lk.mon === mon ? 0xffffff : 0, dim: !!F && !has }; };
     if (this.tags && !this.b) {
       const put = [], on = save.opts.names !== false;

@@ -9,7 +9,7 @@ import { loadSave, save, persist, codexSeen, codexCaught } from './save.js';
 import { hooks } from './sim/run.js';
 import { getSpecies } from './data/species.js';
 import { G, FONT } from './ui/kit.js';
-import { loadArt } from './gfx/art.js';
+import { loadArt, loadThings, ART_FRAMES } from './gfx/art.js';
 import { TitleScene } from './ui/title.js';
 import { WorldScene } from './ui/overworld.js';
 import { BattleScene } from './ui/battle.js';
@@ -18,7 +18,8 @@ async function boot() {
   loadSave();
   // the font first: the atlas draws its damage digits in it
   try { await Promise.all([document.fonts.load('500 16px "Chakra Petch"'), document.fonts.load('bold 16px "Chakra Petch"')]); } catch (e) { /* the system font will do */ }
-  const atlas = G.atlas = buildAtlas(document, FONT);
+  const atlas = G.atlas = buildAtlas(document, FONT, ART_FRAMES);
+  await loadThings(atlas);                              // finished pictures of everything else (art/things/, art/glyphs/)
   await loadArt(atlas);                                 // finished creature art, where there is any (art/creatures/)
   G.world = new World(document.getElementById('three'), atlas, save.opts);
   G.audio = new Audio(save.opts);

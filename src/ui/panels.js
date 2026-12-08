@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { G, C, txt, img, box, panel, btn, tap, modal, scroller, monTile, monName, traitChip, hexs, toast } from './kit.js';
 import { ELEM, CLASS, TRAIT, TRAITS, RARITY_NAME, RARITY_CSS, FERAL, MAX_TRAITS, traitKind, preyOf, predatorsOf } from '../data/core.js';
 import { getSpecies, abilityText } from '../data/species.js';
-import { RARITIES, POWERS, itemLines, sellValue, CHARMS, JOBS, itemJob, itemFit, suits, GEAR, PARTS, PART_IDS, makeMade, isPart, fuse, itemBrief, itemIcons, itemKind } from '../data/items.js';
+import { RARITIES, POWERS, itemLines, sellValue, CHARMS, JOBS, itemJob, itemFit, suits, GEAR, PARTS, PART_IDS, makeMade, isPart, fuse, itemBrief, itemIcons, itemKind, itemArt } from '../data/items.js';
 import { QUIRKS, RELICS } from '../data/relics.js';
 import { monStats, abScale, monTraits, foeExtra } from '../sim/battle.js';
 import { teamCap, benchCap, fielded, benched, equip, unequip, sellItem, release, monValue, autoEquip, traitsOf, combine, fuseOn, takeChoice, TUNE } from '../sim/run.js';
@@ -31,9 +31,10 @@ export function oddsRow(scene, parent, x, y, odds, o = {}) {
   odds.forEach((p, i) => { if (!p) return; const t = txt(scene, c, ox, oy, `${RARITY_NAME[i + 1]} ${p}%`, size, RARITY_CSS[i + 1], 0, 0.5, { bold: !!o.bold }); if (o.w && ox + t.width > o.w) { ox = 0; oy += size + 4; t.setPosition(ox, oy); } ox += t.width + 10; });
   c.x = o.center ? x - (ox - 10) / 2 : x; return c;
 }
-// An item's picture. A forged item shows the two components it was made from, so the recipe is always in sight.
+// An item's picture. A forged item has one of its own, made of its two components; without it, it shows the two.
 export function itemGlyph(scene, parent, x, y, it, scale = 2) {
-  const R = RARITIES[it.rar], ic = itemIcons(it);
+  const R = RARITIES[it.rar], ic = itemIcons(it), art = itemArt(it);
+  if (art && G.atlas.frames[art]) return parent.add(img(scene, null, x, y, art, scale * 1.12));
   if (ic.length === 1) return parent.add(img(scene, null, x, y, ic[0], scale, R.c));
   parent.add(img(scene, null, x - 2.2 * scale, y - 1.6 * scale, ic[0], scale * 0.72, R.c)); parent.add(img(scene, null, x + 2.2 * scale, y + 1.6 * scale, ic[1], scale * 0.72, R.c));
 }
@@ -52,7 +53,7 @@ export function itemCard(scene, it, actions = []) {
   const R = RARITIES[it.rar], lines = itemLines(it), J = JOBS[itemJob(it)], s = sheet(scene, it.name, { h: 110 + lines.length * 17 + (actions.length ? 44 : 0) + (isPart(it) ? 26 : 0), color: R.css, border: R.c });
   itemGlyph(scene, s.c, s.x + 18, s.y + 18, it, 4);
   txt(scene, s.c, s.x + 44, s.y + 10, itemKind(it), 12, R.css, 0, 0.5);
-  txt(scene, s.c, s.x + 44, s.y + 26, (it.kind ? '' : `Item level ${it.ilvl} · `) + (J ? `suits ${J.name}: ${J.who}` : it.kind === 'made' ? 'suits anyone with room for a trait' : 'suits anyone'), 10, C.dim, 0, 0.5);
+  txt(scene, s.c, s.x + 44, s.y + 26, (it.kind ? '' : `Item level ${it.ilvl} · `) + (J ? `suits ${J.name}: ${J.who}` : it.kind === 'made' ? 'suits anyone, three traits or not' : 'suits anyone'), 10, C.dim, 0, 0.5);
   if (it.kind) btn(scene, s.c, s.x + s.w - 76, s.y - 16, 76, 22, 'RECIPES', () => recipeSheet(scene, it.kind === 'part' ? it.part : it.parts[0]), { size: 10 });
   if (isPart(it)) txt(scene, s.c, s.x + 4, s.y + s.h - (actions.length ? 62 : 18), it.part === 'sigil' ? 'Hand it to a creature holding a component and the two are forged, for good.' : 'Any two components forge a finished item, for good. A creature never holds two loose ones: the second forges with the first.', 9, C.dim, 0, 0.5, { wrap: s.w - 8 });
   let y = s.y + 46; lines.forEach((l, i) => { const t = txt(scene, s.c, s.x + 4, y, l, 12, l[0] === '★' ? C.gold : i === 0 ? C.text : C.cyan, 0, 0, { wrap: s.w - 8 }); y += Math.max(17, t.height + 3); });
@@ -88,9 +89,11 @@ export function monCard(scene, mon, o = {}) {
   monTile(scene, c, L.x + 34, s.y + 34, mon, 64);
   txt(scene, c, L.x + 76, s.y + 8, `${RARITY_NAME[sp.cost]}${sp.anomaly ? ' anomaly' : ''} · ${['', 'one star', 'two stars', 'three stars'][mon.star]}`, 11, C.dim, 0, 0.5);
   txt(scene, c, L.x + 76, s.y + 22, mon.star >= 3 ? 'Three stars: as strong as it gets.' : own ? `Three of a kind gain a star (${run.party.filter(p => p.sp === mon.sp && p.star === mon.star).length}/3).` : 'Three of a kind gain a star.', 9, mon.star >= 3 ? C.gold : C.dim, 0, 0.5);
-  traitRow(scene, c, L.x + 76, s.y + 42, tr, { w: 66, count: t => (team && team[t] ? team[t].count : 0) });
-  txt(scene, c, L.x + 76, s.y + 58, CLASS[sp.cls].role, 9, CLASS[sp.cls].css, 0, 0.5);
-  txt(scene, c, L.x + 76, s.y + 69, tr.length === 1 ? `Feral ${CLASS[sp.cls].name}: one trait, and it fights harder alone.` : tr.length >= MAX_TRAITS ? 'Three traits: no room for another.' : 'Two traits: room for one more.', 9, C.dim, 0, 0.5);
+  // three chips to a row: a creature holding crests has a fourth trait, or a fifth, and those take a second row in place of the hint
+  const count = t => (team && team[t] ? team[t].count : 0), more = tr.length > 3;
+  traitRow(scene, c, L.x + 76, s.y + (more ? 37 : 42), tr.slice(0, 3), { w: 66, count, noFeral: more }); if (more) traitRow(scene, c, L.x + 76, s.y + 56, tr.slice(3), { w: 66, count, noFeral: true });
+  txt(scene, c, L.x + 76, s.y + (more ? 71 : 58), CLASS[sp.cls].role, 9, CLASS[sp.cls].css, 0, 0.5);
+  if (!more) txt(scene, c, L.x + 76, s.y + 69, tr.length === 1 ? `Feral ${CLASS[sp.cls].name}: one trait, and it fights harder alone.` : tr.length >= MAX_TRAITS ? 'Three traits. A crest still adds another.' : 'Two traits. A crest adds another.', 9, C.dim, 0, 0.5);
   const rows = [['Health', st.hp], ['Attack', Math.round(st.ad)], ['Speed', st.as.toFixed(2)], ['Range', st.range], ['Armor', Math.round(st.armor)], ['Ward', Math.round(st.ward)], ['Power', '+' + Math.round(st.ap)], ['Crit', Math.round(st.crit) + '%']];
   rows.forEach(([k, v], i) => { const x = L.x + 4 + (i % 4) * (L.w / 4), y = s.y + 82 + Math.floor(i / 4) * 30; txt(scene, c, x, y, k, 9, C.dim, 0, 0.5); txt(scene, c, x, y + 12, String(v), 13, C.text, 0, 0.5, { bold: true }); });
   let y = s.y + 146;
@@ -156,9 +159,9 @@ export function recipeSheet(scene, part = 'fang') {
   const sc = scroller(scene, c, s.x, s.y + 50, s.w, s.h - 52);
   PART_IDS.forEach(id => { const it = makeMade(part, id), row = scene.add.container(0, 0), R = RARITIES[it.rar], g = scene.add.graphics(); box(g, 0, 0, s.w, 30, 0x1c1a34, 0x3a3658, 1); row.add(g);
     row.add(img(scene, null, 14, 15, PARTS[id].icon, 2, PARTS[id].rare ? RARITIES[3].c : 0xffffff)); row.add(txt(scene, null, 28, 15, PARTS[id].name, 11, C.text, 0, 0.5));
-    row.add(txt(scene, null, 70, 15, '→', 12, C.dim, 0, 0.5)); row.add(txt(scene, null, 88, 9, it.name, 12, R.css, 0, 0.5, { bold: true }));
+    row.add(txt(scene, null, 70, 15, '→', 12, C.dim, 0, 0.5)); itemGlyph(scene, row, 97, 15, it, 2); row.add(txt(scene, null, 114, 9, it.name, 12, R.css, 0, 0.5, { bold: true }));
     const J = JOBS[itemJob(it)]; row.add(txt(scene, null, s.w - 6, 9, J ? 'for ' + J.name : 'for anyone', 9, C.dim, 1, 0.5));
-    row.add(txt(scene, null, 88, 21, itemBrief(it).slice(0, Math.floor((s.w - 96) / 4.9)), 9, C.dim, 0, 0.5));
+    row.add(txt(scene, null, 114, 21, itemBrief(it).slice(0, Math.floor((s.w - 122) / 4.9)), 9, C.dim, 0, 0.5));
     const z = scene.add.zone(s.w / 2, 15, s.w, 30); row.add(z); tap(scene, z, s.w, 30, () => itemCard(scene, it), { noScale: true }); sc.add(row, 34); });
   sc.done(); return s;
 }

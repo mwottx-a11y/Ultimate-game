@@ -115,8 +115,9 @@ components plus one thing of its own.
 
 The seventh, the **Sigil**, does nothing alone. Forged with a component it becomes a crest that gives its
 holder an element (Fang Fire, Claw Volt, Orb Arcane, Bell Nature, Shell Steel, Hide Frost; two Sigils, Void),
-which is how a trait gets woken that the team is one short of. RECIPES, in the party screen and on every item
-card, lists what each pairing does.
+which is how a trait gets woken that the team is one short of. A crest works on any creature, one that already
+has three traits included, so a creature holding two crests can count for five. RECIPES, in the party screen
+and on every item card, lists what each pairing does.
 
 A creature has two paws, so at most two finished items. Finished items can be taken off and handed to someone
 else at will; they never come apart. EQUIP BEST fills empty paws from the bag and never forges: what to make
@@ -188,7 +189,8 @@ game deals random loot again; a test keeps that path working.
     foe a packmate just struck), **Sky** (every fourth attack is a stunning dive), **Titan** (attacks cleave
     everything beside the target), **Spirit** (mana and health whenever anything falls).
   - A creature with a **single trait is Feral**: +20% health and damage, at the price of fitting fewer teams.
-    Three-trait creatures are the opposite trade. Aspects and crests can add a trait, never past three.
+    Three-trait creatures are the opposite trade. An aspect can add a trait, never past three; a crest adds
+    one to whoever holds it, three traits or not.
 - **60 hand-specified species**, each with its own ability and its own rendered model, plus **anomalies**:
   seeded one-off species that each zone breeds and a procedural sprite generator draws, so the roster never ends.
 - **Quirks** (one or two per creature), **aspects** (an extra element, where there is room), **shinies**.
@@ -212,8 +214,8 @@ game deals random loot again; a test keeps that path working.
   sides, a box is bevelled, a triangle is a low pyramid), each face takes one tone from a lamp up and to the
   left, parts in front drop a hard shadow on those behind, and the whole gets one thin outline. Icons are
   hard-edged with cut corners, panels and buttons are flat plates with two corners cut, and text is set in
-  Chakra Petch (bundled) with a hard drop shadow. Apart from the sixty creatures there are no image or audio
-  assets: every other sprite is generated and every sound is synthesised with WebAudio on the device.
+  Chakra Petch (bundled) with a hard drop shadow. Interface symbols, damage numbers, effects and anomalies are
+  generated on the device, and every sound is synthesised with WebAudio; there are no audio assets.
 - **The sixty species are renders of low-poly models**, one picture each in `art/creatures/`. Blender builds
   every model from a script (`tools/blender/creatures.py`) out of the same facts the drawn sprites used: the
   body plan, the three colours and the `look`. So they keep the faceted look, lit from the upper left with one
@@ -227,6 +229,17 @@ game deals random loot again; a test keeps that path working.
   `src/gfx/world.js`). A PNG in `art/creatures/` as `<species>.png` is used instead of the drawn sprite
   everywhere that creature appears; take one away and the creature draws itself again. Since stars only change
   size, one picture (or one model) per species is all there is to make; see `art/creatures/README.md`.
+- **Everything else you can pick up or walk past is a render too.** `tools/blender/things.py` builds 144 more
+  models with the same solids, lights and outline: the seven components, all twenty-eight forged items (each
+  has a picture of its own, made of the two things it is forged from, so a Tidal Fang is a trident with a wave
+  and a crest is a shield bearing its element), the charms, every relic and boon, the trees, rocks, flowers,
+  chests, tent, fire, shrine and gate of the overworld, and the tamers and wardens. They are in `art/things/`
+  in full colour. The emblems the game tints (elements, tribes, classes, heart, coin, paw, banner, grass) are
+  modelled in white clay and are in `art/glyphs/`. A picture replaces the drawn sprite of the same frame name;
+  take it away and the game draws that sprite itself again. See `art/things/README.md`.
+
+  ![the things](docs/things.png)
+
 - `src/sim/` is DOM-free and deterministic (seeded): `battle.js` (the auto-battler), `run.js` (the
   expedition: zones, catching, merging, shop, the forge, relics), `zone.js` (map generation and pathfinding).
 - `src/music/` is the generative music engine (song form, genre blending, DJ-style mixer, synth voices).
@@ -240,11 +253,12 @@ npm install
 npm run dev        # Vite dev server (entry: dev.html)
 npm run sim        # headless bot: node tools/sim.mjs [runs] [ascension] [auto|careless|careful] [hearts] [first seed]
 npm run deploy     # single-file build -> index.html at the repo root
-npm test           # the rules that must not drift (28 assert-based checks)
+npm test           # the rules that must not drift (31 assert-based checks)
 node tools/levers.mjs 150      # how far each decision moves an even fight
 node tools/tune.mjs 10 400 9   # refit the enemy trim to target win rates
 node tools/sheet.mjs out.png   # contact sheet of every species as the generator draws it, at its three sizes
 blender -b -P tools/blender/creatures.py -- all   # render the sixty pictures again (see art/creatures/README.md)
+blender -b -P tools/blender/things.py -- all      # render the items, relics, scenery, people and emblems again
 ```
 
 ## Balance
