@@ -8,6 +8,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { T, BIOMES } from '../sim/zone.js';
 import { CLASS, ELEM, COLS, ROWS, HALF, cellX, cellZ, HEX_W } from '../data/core.js';
+import { GROW } from './sprites.js';
+import { stride } from './anim.js';
 
 const TAU = Math.PI * 2, PPU = 12, SUN = 0.42, SLAB = 0.34;      // SUN: which way shadows fall on the ground (radians from +x toward the camera); SLAB: how tall the battle board stands
 const hash = (x, z, s = 0) => { const n = Math.sin(x * 127.1 + z * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); };
@@ -34,7 +36,7 @@ void main(){
   vec4 t = texture2D(map, vUv);
   float fog = smoothstep(uFogR.x, uFogR.y, vD);
   if (uMode > 1.5) { float a = t.a * (vCol.a > 0.0 ? min(vCol.a, 1.0) : 1.0) * (1.0 - fog); gl_FragColor = vec4(t.rgb / max(t.a, 0.001) * vCol.rgb * a, a); return; }
-  if (uMode > 0.5) { gl_FragColor = vec4(t.rgb * vCol.rgb * min(vCol.a, 1.6) * 0.7 * (1.0 - fog), 1.0); return; }
+  if (uMode > 0.5) { gl_FragColor = vec4(t.rgb * vCol.rgb * min(vCol.a, 1.25) * 0.7 * (1.0 - fog), 1.0); return; }
   if (t.a < 0.5) discard;
   vec3 col = t.rgb / t.a * vCol.rgb;
   col = mix(col, vec3(1.0), clamp(vCol.a, 0.0, 1.0));     // hit flash
@@ -165,8 +167,8 @@ const FINAL = {
 };
 
 export class World {
-  constructor(canvas, atlas, opts) {
-    this.opts = opts; this.atlas = atlas; this.frames = atlas.frames; this.canvas = canvas;
+  constructor(canvas, atlas, opts, anim = null) {
+    this.opts = opts; this.atlas = atlas; this.frames = atlas.frames; this.canvas = canvas; this.anim = anim;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setPixelRatio(1);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(36, 1, 1, 200);
@@ -176,7 +178,10 @@ export class World {
     this.gu = { uMap: { value: null }, uSize: { value: new THREE.Vector2(1, 1) }, uG1: C(), uG2: C(), uPath: C(), uTall: C(), uWater: C(), uFloor: C(), uFog: C(), uAcc: C(), uCenter: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBeat: { value: 0 }, uFlat: { value: 0 }, uLava: { value: 0 }, uFogR: { value: new THREE.Vector2(12, 20) } };
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: this.gu, vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: GROUND_FS }));
     this.ground.frustumCulled = false;
-    this.scene.add(this.ground, this.blocks.mesh, this.dec.mesh, this.main.mesh, this.add.mesh);
+    this.scene.add(this.ground, this.blocks.mesh, this.dec.mesh, this.main.mesh, this.add.mesh); this.batches = [this.main, this.add, this.dec];
+    // frames of movement are in an atlas of their own (anim.js), so they get batches of their own: sprites and their shadows
+    if (anim) { const t2 = this.tex2 = new THREE.CanvasTexture(anim.canvas); t2.magFilter = t2.minFilter = THREE.LinearFilter; t2.generateMipmaps = false; t2.premultiplyAlpha = true; t2.colorSpace = THREE.NoColorSpace; this.tex2V = anim.version;
+      this.main2 = new Batch(300, t2, 0, anim.frames, anim.size); this.dec2 = new Batch(300, t2, 2, anim.frames, anim.size); this.scene.add(this.dec2.mesh, this.main2.mesh); this.batches.push(this.main2, this.dec2); }
     const gl = r.getContext();
     this.direct = !(r.capabilities.isWebGL2 !== false && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')));
     this.composer = new EffectComposer(r); this.composer.addPass(new RenderPass(this.scene, this.cam));
@@ -190,7 +195,7 @@ export class World {
   setBiome(id) {
     const b = this.B = BIOMES[id] || BIOMES.meadow, u = this.gu; this.biomeId = id;
     u.uG1.value.set(b.g1); u.uG2.value.set(b.g2); u.uPath.value.set(b.path); u.uTall.value.set(b.tall); u.uWater.value.set(b.water); u.uFloor.value.set(b.floor); u.uFog.value.set(b.fog); u.uAcc.value.set(b.acc); u.uLava.value = b.lava ? 1 : 0;
-    for (const q of [this.main, this.add, this.dec, this.blocks]) q.uniforms.uFog.value.set(b.fog); this.scene.background = new THREE.Color(b.fog);
+    for (const q of [...this.batches, this.blocks]) q.uniforms.uFog.value.set(b.fog); this.scene.background = new THREE.Color(b.fog);
   }
   setMap(map) {
     if (this.mapTex) this.mapTex.dispose();
@@ -205,13 +210,13 @@ export class World {
     const iw = Math.max(2, Math.round(w * k)), ih = Math.max(2, Math.round(h * k)); this.res = k;
     this.renderer.setSize(iw, ih, false); this.composer.setSize(iw, ih); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.vw = w; this.vh = h;
   }
-  fog(a, b) { this.gu.uFogR.value.set(a, b); for (const q of [this.main, this.add, this.dec, this.blocks]) q.uniforms.uFogR.value.set(a, b); }
+  fog(a, b) { this.gu.uFogR.value.set(a, b); for (const q of [...this.batches, this.blocks]) q.uniforms.uFogR.value.set(a, b); }
   // screen (css px) <-> world
   project(x, y, z) { const v = this.v3.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.vw, y: (-v.y * 0.5 + 0.5) * this.vh }; }
   unproject(sx, sy) { const v = new THREE.Vector2(sx / this.vw * 2 - 1, -(sy / this.vh) * 2 + 1); this.ray.setFromCamera(v, this.cam); const o = this.ray.ray.origin, d = this.ray.ray.direction, k = -o.y / d.y; return { x: o.x + d.x * k, z: o.z + d.z * k }; }
 
   // ---------- effects ----------
-  burst(x, z, color, n, o = {}) { if (this.parts.length > 500) n = Math.ceil(n / 3); const sp = o.spd || 3; for (let k = 0; k < n; k++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random() * 0.7); this.parts.push({ x, y: o.y ?? 0.5, z, vx: Math.cos(a) * v, vy: (o.up || 0) + Math.random() * 3, vz: Math.sin(a) * v, life: 0.3 + Math.random() * 0.35, max: 0.65, color, size: (o.size || 0.12) * (0.7 + Math.random() * 0.6), drag: 2.5, grav: o.grav ?? 7 }); } }
+  burst(x, z, color, n, o = {}) { if (this.parts.length > 500) n = Math.ceil(n / 3); const sp = o.spd || 3; for (let k = 0; k < n; k++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random() * 0.7); this.parts.push({ x, y: o.y ?? 0.5, z, vx: Math.cos(a) * v, vy: (o.up || 0) + Math.random() * 3, vz: Math.sin(a) * v, life: 0.3 + Math.random() * 0.35, max: 0.65, color, size: (o.size || 0.12) * (0.7 + Math.random() * 0.6), drag: 2.5, grav: o.grav ?? 7, a: n > 12 ? 0.5 : 0.75 }); } }
   ring(x, z, r, color, dur = 0.4) { this.rings.push({ x, z, r, color, t: 0, dur }); }
   beam(x1, z1, x2, z2, color, w = 0.3, dur = 0.25, y = 0.6) { this.beams.push({ x1, z1, x2, z2, color, w, t: 0, dur, y }); }
   bolt(x1, z1, x2, z2, color) { let px = x1, pz = z1; const n = 4; for (let i = 1; i <= n; i++) { const k = i / n, jx = i < n ? (Math.random() - 0.5) * 0.5 : 0, jz = i < n ? (Math.random() - 0.5) * 0.5 : 0, nx = x1 + (x2 - x1) * k + jx, nz = z1 + (z2 - z1) * k + jz; this.beam(px, pz, nx, nz, color, 0.14, 0.22, 0.7); px = nx; pz = nz; } }
@@ -219,63 +224,75 @@ export class World {
   pop(frame, x, z, color, o = {}) { this.pops.push({ frame, x, z, color, t: 0, dur: o.dur || 0.5, y: o.y ?? 1.2, size: o.size || 0.6, rise: o.rise ?? 1 }); }
   shot(x1, z1, x2, z2, color, dur, o = {}) { this.shots.push({ x1, z1, x2, z2, color, t: -(o.delay || 0), dur, big: o.big, arc: o.arc ?? 0.5 }); }
   shake(a) { if (this.opts.shake) this.shakeA = Math.min(1.2, Math.max(this.shakeA, a)); }
-  flash(c, a) { this.flashC.set(c); this.flashA = Math.max(this.flashA, a); }
+  flash(c, a) { this.flashC.set(c); this.flashA = Math.max(this.flashA, Math.min(a, 0.4)); }
   haptic(ms) { if (this.opts.haptics && typeof navigator !== 'undefined' && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* unsupported */ } } }
   resetFx() { this.parts.length = this.rings.length = this.beams.length = this.nums.length = this.shots.length = this.pops.length = 0; this.shakeA = 0; this.flashA = 0; }
 
   begin(dt, cx, cz, dist, tilt, beat, drop, snap) {
     this.t += dt; if (this.texV !== this.atlas.version) { this.tex.needsUpdate = true; this.texV = this.atlas.version; }
+    if (this.anim && this.tex2V !== this.anim.version) { this.tex2.needsUpdate = true; this.tex2V = this.anim.version; }
     const sh = this.shakeA; this.shakeA = Math.max(0, sh - dt * 2.4); this.flashA = Math.max(0, this.flashA - dt * 2.2);
     this.center.set(cx, 0, cz); if (snap) this.camPos.copy(this.center); else this.camPos.lerp(this.center, 1 - Math.exp(-dt * 8));
     const sx = (Math.random() - 0.5) * sh * 0.5, sz = (Math.random() - 0.5) * sh * 0.5;
     this.cam.position.set(this.camPos.x + sx, dist * Math.sin(tilt), this.camPos.z + dist * Math.cos(tilt) + sz); this.cam.lookAt(this.camPos.x + sx, 0, this.camPos.z + sz); this.cam.updateMatrixWorld(); { const e = this.cam.matrixWorld.elements; this.upY = e[5]; this.upZ = e[6]; }   // which way is up on the screen: sprites stand along it
     const u = this.gu; u.uCenter.value.copy(this.camPos); u.uTime.value = this.t; u.uBeat.value = beat;
-    for (const q of [this.main, this.add, this.dec, this.blocks]) q.uniforms.uCenter.value.copy(this.camPos);
+    for (const q of [...this.batches, this.blocks]) q.uniforms.uCenter.value.copy(this.camPos);
     this.final.uniforms.uFlash.value.set(this.flashC.r, this.flashC.g, this.flashC.b, this.flashA);
     this.final.uniforms.uDrop.value += ((drop ? 1 : 0) - this.final.uniforms.uDrop.value) * Math.min(1, dt * 6);
     if (dt > 0) { this.slow = (this.slow || 0) * 0.98 + (dt > 0.034 ? 0.02 : 0); if (this.slow > 0.7 && this.t > 8 && !this.autoLow) { this.autoLow = true; this.resize(); } }
-    this.bloom.enabled = !!this.opts.bloom && !this.autoLow; this.bloom.strength = 0.4 + beat * 0.08 + (drop ? 0.25 : 0);
-    this.main.begin(); this.add.begin(); this.dec.begin(); this.blocks.begin(); this.ground.position.y = 0;
+    this.bloom.enabled = !!this.opts.bloom && !this.autoLow; this.bloom.strength = 0.3 + beat * 0.06 + (drop ? 0.16 : 0);
+    for (const q of this.batches) q.begin(); this.blocks.begin(); this.ground.position.y = 0;
   }
   drawFx(dt) {
     const A = this.add, M = this.main;
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const p = this.parts[i]; p.life -= dt; if (p.life <= 0) { this.parts[i] = this.parts[this.parts.length - 1]; this.parts.pop(); continue; }
       const f = Math.exp(-(p.drag || 0) * dt); p.vx *= f; p.vz *= f; p.vy -= (p.grav || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 0.05) { p.y = 0.05; p.vy *= -0.4; }
-      const s = p.size * Math.min(1, p.life / p.max * 2); A.add('px', p.x, p.y, p.z, s, s, p.color, 1.1);
+      const s = p.size * Math.min(1, p.life / p.max * 2); A.add('px', p.x, p.y, p.z, s, s, p.color, p.a || 0.75);
     }
-    for (let i = this.rings.length - 1; i >= 0; i--) { const r = this.rings[i]; r.t += dt; if (r.t >= r.dur) { this.rings.splice(i, 1); continue; } const q = r.t / r.dur, rad = r.r * (0.3 + 0.7 * Math.sqrt(q)) * 2; A.add('ring', r.x, 0.12, r.z, rad, rad, r.color, 1.5 * (1 - q), 0, 1); }
+    for (let i = this.rings.length - 1; i >= 0; i--) { const r = this.rings[i]; r.t += dt; if (r.t >= r.dur) { this.rings.splice(i, 1); continue; } const q = r.t / r.dur, rad = r.r * (0.3 + 0.7 * Math.sqrt(q)) * 2; A.add('ring', r.x, 0.12, r.z, rad, rad, r.color, 1.0 * (1 - q), 0, 1); }
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i]; b.t += dt; if (b.t >= b.dur) { this.beams.splice(i, 1); continue; }
       const dx = b.x2 - b.x1, dz = b.z2 - b.z1, len = Math.hypot(dx, dz), a = Math.atan2(dz, dx), q = 1 - b.t / b.dur, bw = b.w * 2 * q;
-      A.add('px', (b.x1 + b.x2) / 2, b.y, (b.z1 + b.z2) / 2, len, bw, b.color, 1.2, a, 1); A.add('px', (b.x1 + b.x2) / 2, b.y + 0.01, (b.z1 + b.z2) / 2, len, bw * 0.3, 0xffffff, 0.9, a, 1);
+      A.add('px', (b.x1 + b.x2) / 2, b.y, (b.z1 + b.z2) / 2, len, bw, b.color, 0.8, a, 1); A.add('px', (b.x1 + b.x2) / 2, b.y + 0.01, (b.z1 + b.z2) / 2, len, bw * 0.3, 0xffffff, 0.5, a, 1);
     }
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i]; s.t += dt; if (s.t < 0) continue; if (s.t >= s.dur) { this.shots.splice(i, 1); this.burst(s.x2, s.z2, s.color, s.big ? 10 : 4, { spd: 2 }); continue; }
       const k = s.t / s.dur, x = s.x1 + (s.x2 - s.x1) * k, z = s.z1 + (s.z2 - s.z1) * k, y = 0.6 + Math.sin(k * Math.PI) * s.arc, sz = s.big ? 0.5 : 0.28;
-      A.add('glow', x, y - sz, z, sz * 2.6, sz * 2.6, s.color, 1.1); A.add('orb', x, y - sz * 0.4, z, sz * 0.8, sz * 0.8, 0xffffff, 1.3);
+      A.add('glow', x, y - sz, z, sz * 2.6, sz * 2.6, s.color, 0.75); A.add('orb', x, y - sz * 0.4, z, sz * 0.8, sz * 0.8, 0xffffff, 0.9);
       if (Math.random() < 0.6) this.parts.push({ x, y, z, vx: 0, vy: 0.3, vz: 0, life: 0.22, max: 0.22, color: s.color, size: s.big ? 0.2 : 0.12 });
     }
-    for (let i = this.pops.length - 1; i >= 0; i--) { const p = this.pops[i]; p.t += dt; if (p.t >= p.dur) { this.pops.splice(i, 1); continue; } const q = p.t / p.dur, sc = p.size * (q < 0.15 ? 0.5 + q / 0.3 : 1) * (q > 0.8 ? (1 - q) * 5 : 1); A.add(p.frame, p.x, p.y + q * p.rise, p.z, sc, sc, p.color, 1.5); }
+    for (let i = this.pops.length - 1; i >= 0; i--) { const p = this.pops[i]; p.t += dt; if (p.t >= p.dur) { this.pops.splice(i, 1); continue; } const q = p.t / p.dur, sc = p.size * (q < 0.15 ? 0.5 + q / 0.3 : 1) * (q > 0.8 ? (1 - q) * 5 : 1); A.add(p.frame, p.x, p.y + q * p.rise, p.z, sc, sc, p.color, 1.0); }
     for (let i = this.nums.length - 1; i >= 0; i--) {
       const n = this.nums[i]; n.t += dt; if (n.t > 0.6) { this.nums.splice(i, 1); continue; }
       const s = String(n.v), sc = (n.big ? 0.4 : 0.27) * (n.t < 0.08 ? 1.5 : n.t > 0.45 ? (0.6 - n.t) / 0.15 : 1), w = sc * 0.72, y = n.y + n.t * 1.6;
       for (let k = 0; k < s.length; k++) M.add('d' + s[k], n.x + (k - (s.length - 1) / 2) * w * 0.66, y, n.z + 0.3 + k * 0.001, w, sc, n.color);
     }
   }
-  finish() { this.main.end(); this.add.end(); this.dec.end(); this.blocks.end(); if (this.direct) this.renderer.render(this.scene, this.cam); else this.composer.render(); }
+  finish() { for (const q of this.batches) q.end(); this.blocks.end(); if (this.direct) this.renderer.render(this.scene, this.cam); else this.composer.render(); }
   motes(cx, cz, spanX, spanZ, n) { const A = this.add, b = this.B; for (let k = 0; k < n; k++) { const hx = hash(k, 1), hz = hash(k, 2), ph = (this.t * (0.08 + hx * 0.12) + hz) % 1; A.add('soft', cx + (hx - 0.5) * spanX + Math.sin(this.t * 0.7 + k) * 0.6, ph * 3.5, cz + (hz - 0.5) * spanZ, 0.13, 0.13, b.mote, Math.sin(ph * Math.PI) * 0.7); } }
   camDist(halfW, halfH) { const t = Math.tan(this.cam.fov * Math.PI / 360); return Math.max(halfW / (t * this.cam.aspect), halfH / t); }
   // anything that stands on the ground (a tree, a person, a chest): the sprite, and the shadow it throws
   stand(frame, x, y, z, scale = 1, col = 0xffffff, a = 0, flip = 1, sy = 1) { const g = this.base || 0; this.dec.shade(frame, x + y * 0.5, z + y * 0.22, scale, flip, 0.62, g + 0.022); this.main.spr(frame, x, g + y, z, scale, col, a, flip, sy); }
   // A creature, standing: shared by every view. This is the one place creatures are drawn into the world, so it is
   // where a modelled creature (a mesh, or frames rendered from one) would take over from the drawn sprite.
+  // o.pose: a frame of movement (see anim.js: 'w1', 'atk', 'eat', 'b' for its back...). Where the creature has that frame
+  // it is drawn; where it has not, or has not yet, the single picture is.
   mon(frame, x, y, z, size, o = {}) {
     const f = this.frames[frame]; if (!f) return 0;
-    const sc = size * 12 / 16, fly = f.fly ? 0.18 + 0.07 * Math.sin(this.t * 3 + x * 2) : 0, bob = o.bob ?? 0, sy = o.sy ?? 1, fw = f.w / (PPU * f.s) * sc, h = f.h / (PPU * f.s) * sc;
-    const lift = fly + bob + y; this.dec.shade(frame, x + lift * 0.5, z + lift * 0.22, sc, o.flip ?? 1, o.shade ?? 0.62);
-    this.main.spr(frame, x, y + fly + bob, z, sc, o.col ?? 0xffffff, o.flash ?? 0, o.flip ?? 1, sy);
+    const sc = size * 12 / 16, fly = f.fly ? 0.18 + 0.07 * Math.sin(this.t * 3 + x * 2) : 0, bob = o.bob ?? 0, sy = o.sy ?? 1, h = f.h / (PPU * f.s) * sc;
+    const pose = o.pose ? this.posed(frame, o.pose) : null, lift = fly + bob + y;
+    if (pose) { const k = sc * (GROW[+frame.split(':')[2]] || 1); this.dec2.shade(pose, x + lift * 0.5, z + lift * 0.22, k, o.flip ?? 1, o.shade ?? 0.62); this.main2.spr(pose, x, y + fly + bob, z, k, o.col ?? 0xffffff, o.flash ?? 0, o.flip ?? 1, sy); }
+    else { this.dec.shade(frame, x + lift * 0.5, z + lift * 0.22, sc, o.flip ?? 1, o.shade ?? 0.62); this.main.spr(frame, x, y + fly + bob, z, sc, o.col ?? 0xffffff, o.flash ?? 0, o.flip ?? 1, sy); }
     this.monY = fly + bob + y; return h * sy;         // how far off the ground it floats, and how tall it stands on the screen
+  }
+  // The frame of a pose, once it is there to draw: a frame copied into the atlas this very frame is not on the screen's copy yet.
+  posed(frame, pose) { const a = this.anim ? this.anim.get(frame, pose) : null; return a && this.anim.frames[a].at <= this.tex2V ? a : null; }
+  // A person: as stand(), with a pose ('w1', 'cmd', 'b'...) where there is one.
+  person(frame, x, y, z, scale = 1, o = {}) {
+    const pose = o.pose ? this.posed(frame, o.pose) : null, g = this.base || 0;
+    if (pose) { this.dec2.shade(pose, x + y * 0.5, z + y * 0.22, scale, o.flip ?? 1, 0.62, g + 0.022); this.main2.spr(pose, x, g + y, z, scale, o.col ?? 0xffffff, o.a ?? 0, o.flip ?? 1, o.sy ?? 1); }
+    else this.stand(frame, x, y, z, scale, o.col ?? 0xffffff, o.a ?? 0, o.flip ?? 1, o.sy ?? 1);
   }
 
   // ---------- the overworld ----------
@@ -306,14 +323,18 @@ export class World {
       const ex = e.dx ?? e.x, ey = e.dy ?? e.y; if (Math.abs(ex - cx) > 11 || ey < cz - 15 || ey > cz + 10) continue;
       if (e.kind === 'pack') {
         if (e.done) continue;
-        const hop = Math.abs(Math.sin(t * 5 + e.id * 1.7)) * 0.14 * (e.still ? 0.3 : 1);
-        this.mon(e.frame, ex, 0, ey, e.alpha ? 1.25 : 1, { bob: hop, flip: e.flip || 1 });
-        if (e.frame2) this.mon(e.frame2, ex - 0.55 * (e.flip || 1), 0, ey - 0.35, 0.8, { bob: Math.abs(Math.sin(t * 5 + e.id)) * 0.12, flip: e.flip || 1 });
+        // what it is up to: walking, nosing along the ground, grazing (head down, then up to chew), or just standing
+        const live = (ph, sniff) => { const tt = t + ph; if (e.near) return { bob: Math.abs(Math.sin(tt * 7)) * 0.06 };
+          if (!e.still) return sniff ? { pose: 'eat', bob: Math.abs(Math.sin(tt * 9)) * 0.02 } : { pose: stride(tt, 6), bob: Math.abs(Math.sin(tt * 9.4)) * 0.04 };
+          if (e.act === 'eat') { const k = tt % 3.4; return k < 2.5 ? { pose: 'eat', sy: 1 + 0.035 * Math.sin(tt * 11) } : { sy: 1 + 0.03 * Math.sin(tt * 13) }; }
+          return { sy: 1 + 0.02 * Math.sin(tt * 2.4) }; };
+        this.mon(e.frame, ex, 0, ey, e.alpha ? 1.25 : 1, { ...live(e.id * 1.7, e.sniff), flip: e.flip || 1 });
+        if (e.frame2) this.mon(e.frame2, ex - 0.55 * (e.flip || 1), 0, ey - 0.35, 0.8, { ...live(e.id + 1.3, false), flip: e.flip || 1 });
         A.add('glow', ex, 0.05, ey, 2.2, 2.2, e.alpha ? 0xffd24d : ELEM[e.elem].c, (e.alpha ? 0.4 : 0.22) + 0.1 * s.beat, 0, 1);
         if (e.near) M.spr('g_bang', ex, 1.5 + 0.1 * Math.sin(t * 8), ey, 0.9, 0xffe14d);
         if (e.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1; A.add('spark', ex + Math.cos(a) * 0.45, 0.6 + 0.3 * Math.sin(a * 1.7), ey + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
       } else if (e.kind === 'rival') {
-        this.stand(`npc${e.look % 4}_${1 + (e.look % 6)}`, ex, e.done ? 0 : 0.03 * Math.sin(t * 3 + e.id), ey, 1, 0xffffff, e.done ? -0.7 : 0, 1);
+        this.person(`npc${e.look % 4}_${1 + (e.look % 6)}`, ex, 0, ey, 1, { a: e.done ? -0.7 : 0, pose: e.alert ? 'cmd' : null, flip: s.px < ex ? -1 : 1, sy: e.done ? 1 : 1 + 0.012 * Math.sin(t * 3 + e.id) });
         if (!e.done) { M.spr('g_bang', ex, 1.55 + (e.alert ? 0.2 * Math.abs(Math.sin(t * 12)) : 0.06 * Math.sin(t * 4)), ey, e.alert ? 1.2 : 0.8, 0xff5c7a); A.add('glow', ex, 0.05, ey, 2, 2, 0xff5c7a, 0.2 + 0.1 * s.beat, 0, 1); }
       } else if (e.kind === 'chest') { this.stand(e.done ? 'chest_open' : 'chest', ex, 0, ey, 1); if (!e.done) { A.add('glow', ex, -0.2, ey, 2.2, 2.2, 0xffcd75, 0.4 + 0.2 * Math.sin(t * 5)); A.add('ringthin', ex, 0.06, ey, 1.5, 1.5, 0xffcd75, 0.6, t, 1); } }
       else if (e.kind === 'camp') { this.stand('tent', ex, 0, ey - 0.3, 1.0); M.spr('fire', ex + 1.2, 0, ey + 0.5, 1 + 0.08 * Math.sin(t * 14), 0xffffff, 0, 1, 1 + 0.12 * Math.sin(t * 17)); A.add('glow', ex + 1.2, -0.3, ey + 0.5, 3 + 0.3 * Math.sin(t * 11), 3 + 0.3 * Math.sin(t * 11), 0xff9a4d, 0.55); if (Math.random() < 0.2) this.parts.push({ x: ex + 1.2, y: 0.6, z: ey + 0.5, vx: (Math.random() - 0.5) * 0.4, vy: 1.4, vz: 0, life: 0.6, max: 0.6, color: 0xffb04d, size: 0.1, grav: 0 }); }
@@ -321,12 +342,14 @@ export class World {
       else if (e.kind === 'warden') {
         this.stand('gate', ex, 0, ey - 0.6, 1.25);
         if (e.done) { for (let k = 0; k < 3; k++) A.add('ring', ex, 0.5 + k * 0.5, ey - 0.55, 1.5 - k * 0.3, 1.5 - k * 0.3, b.acc, 0.9, t * (2 + k), 0); A.add('glow', ex, 0, ey - 0.5, 3.4, 4.4, b.acc, 0.7 + 0.2 * s.beat); }
-        else { this.stand('npc2_6', ex, 0, ey + 0.4, 1.15); A.add('glow', ex, 0, ey + 0.4, 2.6, 2.6, 0xffd24d, 0.3 + 0.15 * s.beat, 0, 1); if (e.frame) this.mon(e.frame, ex + 1.1, 0, ey + 0.5, 1.2, { bob: Math.abs(Math.sin(t * 3)) * 0.06 }); }
+        else { this.person('npc2_6', ex, 0, ey + 0.4, 1.15, { sy: 1 + 0.012 * Math.sin(t * 2.6) }); A.add('glow', ex, 0, ey + 0.4, 2.6, 2.6, 0xffd24d, 0.3 + 0.15 * s.beat, 0, 1); if (e.frame) this.mon(e.frame, ex + 1.1, 0, ey + 0.5, 1.2, { bob: Math.abs(Math.sin(t * 3)) * 0.06 }); }
       }
     }
     // your partner trots behind you
-    const f = s.follower; if (f && f.frame) this.mon(f.frame, f.x, 0, f.y, 0.9, { bob: f.moving ? Math.abs(Math.sin(t * 12)) * 0.12 : 0, flip: f.flip });
-    this.stand(`npc0_${s.look || 0}`, s.px, s.moving ? Math.abs(Math.sin(t * 13)) * 0.1 : 0, s.py, 1, 0xffffff, 0, s.face || 1, 1 + 0.03 * Math.sin(t * (s.moving ? 13 : 3)));
+    const f = s.follower; if (f && f.frame) { const rest = t - (f.since || 0), nose = !f.moving && rest > 2.5 && (rest - 2.5) % 7 < 2.6;    // left waiting, it puts its nose to the ground now and then
+      this.mon(f.frame, f.x, 0, f.y, 0.9, { pose: f.moving ? stride(t, 8) : nose ? 'eat' : null, bob: f.moving ? Math.abs(Math.sin(t * 12.6)) * 0.05 : 0, sy: nose ? 1 + 0.03 * Math.sin(t * 11) : 1, flip: f.flip }); }
+    // you: walking steps through its frames, and going up the screen shows your back
+    this.person(`npc0_${s.look || 0}`, s.px, s.moving ? Math.abs(Math.sin(t * 12.6)) * 0.03 : 0, s.py, 1, { pose: s.moving ? stride(t, 8, s.away) : s.away ? 'b' : null, flip: s.face || 1, sy: s.moving ? 1 : 1 + 0.012 * Math.sin(t * 3) });
     A.add('glow', s.px, 0.05, s.py, 2.6, 2.6, b.acc, 0.12 + 0.08 * s.beat, 0, 1);
     this.motes(cx, cz, 18, 20, 30);
     this.drawFx(dt); this.finish();
@@ -368,20 +391,23 @@ export class World {
   unit(u, v) {
     const M = this.main, A = this.add, t = this.t; if (u.dead) return;
     const f = this.frames[u.frame]; if (!f) return;
-    const size = u.size * 1.04, lx = u.lunge ? u.lunge * 0.09 * u.flip : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
+    // A little under life size, so that a full board is not a crowd. Before the fight everyone faces you; once it begins
+    // your side turns to face the enemy, and you watch its backs (u.back), until it is over.
+    const size = u.size * 0.9, lx = u.lunge ? u.lunge * 0.07 * u.flip : 0, lz = u.lunge && u.hp != null ? u.lunge * (u.team === 0 ? -0.06 : 0.06) : 0, cast = u.cast ? 0.12 * Math.sin(u.cast * 0.6) + 0.12 : 0;
+    const pose = u.lunge || u.cast ? (u.back ? 'batk' : 'atk') : u.moving ? stride(t + u.x, 9, u.back) : u.back ? 'b' : null;
     let col = 0xffffff; if (u.stun) col = 0xa8dcff; else if (u.chill) col = 0xb8e0ff; else if (u.burn) col = 0xffc8a0; if (u.dim) col = 0x4a4860;
     if (u.star >= 3 || u.boss) A.add('glow', u.x, 0.05, u.z, 2 * size, 2 * size, u.boss ? 0xff5c7a : ELEM[u.elem].c, 0.25 + 0.12 * v.beat, 0, 1);
     A.add('ringthin', u.x, 0.06, u.z, 0.95 * size, 0.95 * size, u.team === 0 ? 0x5aa2ff : 0xff6b8a, 0.5, 0, 1);
     // while a trait is being looked at, the creatures that carry it are ringed in its colour and the rest stand back
     if (u.lit) { const k = 1.2 * size + 0.07 * Math.sin(t * 6); A.add('ringthin', u.x, 0.07, u.z, k, k, u.lit, 1.6, 0, 1); A.add('glow', u.x, 0.05, u.z, 1.9 * size, 1.9 * size, u.lit, 0.55, 0, 1); }
-    const top = this.mon(u.frame, u.x + lx, cast, u.z, size, { shade: 0.42, col, flash: u.flash ? 0.45 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
+    const top = this.mon(u.frame, u.x + lx, cast, u.z + lz, size, { pose, shade: 0.42, col, flash: u.flash ? 0.45 : u.ghost ? -0.5 : 0, flip: u.flip, bob: u.idle ? 0.03 * Math.sin(t * 3 + u.x * 3) : 0, sy: 1 + (u.cast ? 0.08 : 0.025 * Math.sin(t * 4 + u.z * 2 + u.x)) });
     // its class, on a plate at its feet: the one thing its looks cannot tell you. Grey for a Feral creature, whose class is no trait.
     if (u.cls && !u.ghost) { const bx = u.x - 0.34 * Math.min(1.25, size), by = 0.2, bz = u.z + 0.3; M.add('px', bx, by - 0.03, bz + 0.012, 0.36, 0.36, u.dim ? 0x08070f : 0x0d0b1a); M.spr(CLASS[u.cls].icon, bx, by, bz + 0.014, 0.5, u.dim ? 0x4a4860 : u.feral ? 0x8a86a6 : CLASS[u.cls].c); }
     // things shown over its head sit where the sprite's top is on the screen (it leans back toward the camera), not straight above its feet
     const y0 = this.monY, Y = k => y0 + k * this.upY, Z = k => u.z + k * this.upZ;
-    if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.7);
+    if (u.cast) A.add('glow', u.x, 0.2, u.z, 2.2 * size, 2.6 * size, ELEM[u.elem].c, 0.42);
     if (u.shiny) for (let k = 0; k < 2; k++) { const a = t * 2.2 + k * 3.1 + u.x; A.add('spark', u.x + Math.cos(a) * 0.42 * size, 0.5 + 0.35 * Math.sin(a * 1.7) + 0.3 * size, u.z + 0.02, 0.26, 0.26, 0xffb0e8, 0.6 + 0.6 * Math.abs(Math.sin(t * 5 + k))); }
-    if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, Y(top + 0.05), Z(top + 0.05) + 0.02, 0.22, 0.22, 0xfff7a8, 1.2); }
+    if (u.stun) for (let k = 0; k < 3; k++) { const a = t * 6 + k * TAU / 3; A.add('spark', u.x + Math.cos(a) * 0.35, Y(top + 0.05), Z(top + 0.05) + 0.02, 0.22, 0.22, 0xfff7a8, 0.9); }
     if (u.burn && Math.random() < 0.15) this.parts.push({ x: u.x + (Math.random() - 0.5) * 0.4, y: 0.6, z: u.z, vx: 0, vy: 1.6, vz: 0, life: 0.3, max: 0.3, color: 0xff7a3d, size: 0.14, grav: 0 });
     if (u.hp == null) {
       // before the fight: what it holds, and (while you carry a creature) whether that creature beats it. Its stars are its size.
@@ -404,8 +430,8 @@ export class World {
     const land = this.cam.aspect > 1; this.begin(dt, t * 0.9 + (land ? 1.5 : 0), land ? -1.5 : 0.2, this.camDist(4.2, land ? 4.6 : 5.4), 0.8, beat, false, snap);
     const cx = this.camPos.x, M = this.main, b = this.B;
     for (let i = -14; i <= 14; i++) { const x0 = Math.round(cx) + i; for (const row of [-2.6, -3.5, -4.5, -5.6, 2.9, 3.9]) { const h = hash(x0, row * 10, 2); if (h > (row < 0 ? 0.8 : 0.5)) continue; this.stand(h > 0.3 ? 'tree2' : b.tree, x0 + h, 0, row + h * 0.5, (row > 0 ? 0.55 : 0.75) + h * 0.4, 0xffffff, 0, h > 0.3 ? 1 : -1); } const h2 = hash(x0, 77); if (h2 > 0.6) this.stand('flower' + Math.floor(h2 * 30 % 3), x0, 0, (h2 - 0.8) * 9); if (h2 < 0.12) M.spr('tuft', x0, 0, 1.6 - h2 * 20, 0.8, 0x3f9a4a); }
-    this.stand('npc0_0', cx + 2.4, Math.abs(Math.sin(t * 9)) * 0.1, 0, 1.1);
-    frames.forEach((f, i) => this.mon(f, cx + 1.1 - i * 1.25, 0, (i % 2 ? 0.5 : -0.45), 1.05, { bob: Math.abs(Math.sin(t * 9 + i * 1.3)) * 0.14 }));
+    this.person('npc0_0', cx + 2.4, Math.abs(Math.sin(t * 12.6)) * 0.03, 0, 1.1, { pose: stride(t, 8) });
+    frames.forEach((f, i) => this.mon(f, cx + 1.1 - i * 1.25, 0, (i % 2 ? 0.5 : -0.45), 1.05, { pose: stride(t + i * 0.37, 8), bob: Math.abs(Math.sin((t + i * 0.37) * 12.6)) * 0.05 }));
     this.add.add('glow', cx + 2.4, 0.05, 0, 3, 3, b.acc, 0.2 + 0.1 * beat, 0, 1);
     this.motes(cx, 0, 16, 10, 26); this.drawFx(dt); this.finish();
   }

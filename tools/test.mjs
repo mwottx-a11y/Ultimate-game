@@ -26,6 +26,16 @@ t('every component, forged item, charm, relic and boon has its picture, and no i
   for (const f of things) if (f.startsWith('it_')) assert(made.has(f), 'a picture of no recipe: ' + f);
   assert.equal(itemArt(makePart('fang')), null);
 });
+t('every species and every person has its strip of frames, cut the way the game expects', () => {
+  const dir = new URL('../art/anim/', import.meta.url), words = src => src.match(/'\w+'/g).map(x => x.slice(1, -1)), read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const js = read('../src/gfx/anim.js'), py = read('./blender/creatures.py'), th = read('./blender/things.py');
+  const mon = words(/MON_POSES = \[([^\]]+)\]/.exec(js)[1]), npc = words(/NPC_POSES = \[([^\]]+)\]/.exec(js)[1]);
+  assert.deepEqual(words(/^FRONT, BACK = (.+)$/m.exec(py)[1]), mon, 'creatures.py and anim.js disagree about the frames'); assert.deepEqual(words(/^PEOPLE_FRONT, PEOPLE_BACK = (.+)$/m.exec(th)[1]), npc, 'things.py and anim.js disagree about the frames');
+  assert.equal(+/^ANIM_S = (\d+)/m.exec(py)[1], +/MON_S = (\d+)/.exec(js)[1]); assert.equal(+/^PEOPLE_S = (\d+)/m.exec(th)[1], +/NPC_S = (\d+)/.exec(js)[1]);
+  const width = id => readFileSync(new URL(id + '.png', dir)).readUInt32BE(16), people = []; for (let k = 0; k < 4; k++) for (let j = 0; j < 7; j++) people.push('npc' + k + '_' + j);
+  for (const id of SPECIES_IDS) assert.equal(width(id) % mon.length, 0, 'the strip of ' + id); for (const id of people) assert.equal(width(id) % npc.length, 0, 'the strip of ' + id);
+  for (const f of readdirSync(dir)) if (f.endsWith('.png')) assert(SPECIES_IDS.includes(f.slice(0, -4)) || people.includes(f.slice(0, -4)), 'a strip of nothing: ' + f);
+});
 t('the element wheel is balanced', () => { for (const a of ELEMS) { assert.equal(ELEMS.filter(b => beats(a, b)).length, 2); assert.equal(ELEMS.filter(b => beats(b, a)).length, 2); for (const b of ELEMS) assert(!(beats(a, b) && beats(b, a))); } });
 t('the camp restocks free after every fight, unless frozen, and frozen stock crosses the gate', () => {
   const run = newRun({ seed: 77 }); rollShop(run); const ids = () => run.z.shop.mons.map(m => m && m.uid).join();

@@ -81,10 +81,11 @@ export class WorldScene extends Phaser.Scene {
       const nx = this.px + mvx * SPEED * dt, ny = this.py + mvy * SPEED * dt;
       if (this.path) { this.px = nx; this.py = ny; } else { if (this.free(nx, this.py)) this.px = nx; if (this.free(this.px, ny)) this.py = ny; }
       if (Math.abs(mvx) > 0.2) this.face = mvx > 0 ? 1 : -1;
+      this.away = mvy < -0.45 ? true : mvy > 0.25 || Math.abs(mvx) > 0.85 ? false : this.away;     // heading up the screen, you are seen from behind
       this.stepT = (this.stepT || 0) + dt; if (this.stepT > 0.3) { this.stepT = 0; if (this.map.t[Math.round(this.py) * this.map.w + Math.round(this.px)] === T.TALL) G.world.burst(this.px, this.py, G.world.B.tall, 3, { spd: 1.2, y: 0.2, size: 0.1 }); }
     }
     // partner follows
-    const f = this.fol, fdx = this.px - f.x, fdy = this.py + 0.05 - f.y, fd = Math.hypot(fdx, fdy); f.moving = fd > 0.95;
+    const f = this.fol, fdx = this.px - f.x, fdy = this.py + 0.05 - f.y, fd = Math.hypot(fdx, fdy); f.moving = fd > 0.95; if (f.moving) f.since = G.world.t;
     if (f.moving) { const k = Math.min(fd - 0.9, SPEED * 1.1 * dt); f.x += fdx / fd * k; f.y += fdy / fd * k; if (Math.abs(fdx) > 0.1) f.flip = fdx > 0 ? 1 : -1; }
     if (!f.frame || this.t - (f.at || 0) > 1) { f.at = this.t; const lead = fielded(run).slice().sort((a, b) => monPower(b) - monPower(a))[0] || run.party[0]; f.frame = lead ? G.atlas.mon(lead) : null; }
     // the locals
@@ -93,8 +94,9 @@ export class WorldScene extends Phaser.Scene {
       v.done = v.e.done;
       if (v.kind === 'pack' && !v.done) {
         v.wait -= dt; const dx = v.tx - v.dx, dy = v.ty - v.dy, d = Math.hypot(dx, dy); v.still = d < 0.05;
-        if (!v.still && !busy) { const k = Math.min(d, (v.alpha ? 0.7 : 1.0) * dt); v.dx += dx / d * k; v.dy += dy / d * k; if (Math.abs(dx) > 0.05) v.flip = dx > 0 ? 1 : -1; }
-        else if (v.wait <= 0) { v.wait = 1 + Math.random() * 3; for (let k = 0; k < 6; k++) { const a = Math.random() * 6.28, rr = Math.random() * v.e.rad, x = Math.round(v.e.hx + Math.cos(a) * rr), y = Math.round(v.e.hy + Math.sin(a) * rr); if (this.map.t[y * this.map.w + x] === T.TALL) { v.tx = x; v.ty = y; break; } } }
+        if (!v.still && !busy) { const k = Math.min(d, (v.alpha ? 0.7 : 1.0) * (v.sniff ? 0.45 : 1) * dt); v.dx += dx / d * k; v.dy += dy / d * k; if (Math.abs(dx) > 0.05) v.flip = dx > 0 ? 1 : -1; }
+        else if (v.wait <= 0) { v.wait = 2.5 + Math.random() * 4.5; v.act = Math.random() < 0.6 ? 'eat' : 'idle'; v.sniff = Math.random() < 0.4;     // on arriving it will graze or stand; some of the way there is nosed out along the ground
+          for (let k = 0; k < 6; k++) { const a = Math.random() * 6.28, rr = Math.random() * v.e.rad, x = Math.round(v.e.hx + Math.cos(a) * rr), y = Math.round(v.e.hy + Math.sin(a) * rr); if (this.map.t[y * this.map.w + x] === T.TALL) { v.tx = x; v.ty = y; break; } } }
       }
       const d = this.dist(v); v.near = v.kind === 'pack' && d < 3.2; v.alert = false;
       if (busy) continue;
@@ -106,7 +108,7 @@ export class WorldScene extends Phaser.Scene {
       if (near.kind === 'rival') { if (this.alertT <= 0) { this.alertT = 0.55; G.audio.sfx('warn'); this.path = null; this.target = null; this.steer = null; } this.alertT -= dt; if (this.alertT <= 0) { this.alertT = 0; this.meet(near); } }
       else { near.cool = true; this.path = null; this.target = null; this.steer = null; this.down = null; this.meet(near); }
     } else this.alertT = 0;
-    G.world.drawOverworld({ map: this.map, px: this.px, py: this.py, moving: this.moving, face: this.face, look: 0, follower: f, ents: this.views, beat: G.cond.pulse, target: this.target }, dt);
+    G.world.drawOverworld({ map: this.map, px: this.px, py: this.py, moving: this.moving, face: this.face, away: this.away, look: 0, follower: f, ents: this.views, beat: G.cond.pulse, target: this.target }, dt);
     this.hudT = (this.hudT || 0) + dt; if (this.hudT > 0.5) { this.hudT = 0; this.tickHud(); }
   }
   meet(v) { this.savePos(); const k = v.kind; if (k === 'pack' || k === 'rival') this.preview(v); else if (k === 'chest') this.chest(v); else if (k === 'shrine') this.shrine(v); else if (k === 'camp') this.camp(v); else if (k === 'warden') (v.e.done ? this.portal(v) : this.preview(v)); }

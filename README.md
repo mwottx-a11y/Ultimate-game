@@ -237,13 +237,21 @@ game deals random loot again; a test keeps that path working.
   in full colour. The emblems the game tints (elements, tribes, classes, heart, coin, paw, banner, grass) are
   modelled in white clay and are in `art/glyphs/`. A picture replaces the drawn sprite of the same frame name;
   take it away and the game draws that sprite itself again. See `art/things/README.md`.
+- **Creatures and people move through rendered frames.** Each has a strip in `art/anim/`: its model posed and
+  rendered standing, at two steps of a walk, striking, and head down to the ground, and again from behind.
+  Out in the wild, creatures wander, nose along the ground and graze; your partner trots after you and you
+  walk, with your back showing when you head up the screen; a rival flings out an arm when they spot you. On
+  the board everyone faces you while you set up. When the fight begins your side turns to face the enemy, so
+  you watch its backs, and each attack is a strike frame. The strips have an atlas of their own
+  (`src/gfx/anim.js`), filled as frames are first drawn. See `art/anim/README.md`.
 
   ![the things](docs/things.png)
 
 - `src/sim/` is DOM-free and deterministic (seeded): `battle.js` (the auto-battler), `run.js` (the
   expedition: zones, catching, merging, shop, the forge, relics), `zone.js` (map generation and pathfinding).
 - `src/music/` is the generative music engine (song form, genre blending, DJ-style mixer, synth voices).
-- `src/gfx/` is the shape rasteriser, the creature generator, the atlas and the three.js renderer.
+- `src/gfx/` is the shape rasteriser, the creature generator, the two atlases (pictures, and frames of movement)
+  and the three.js renderer.
 - `src/ui/` holds the three Phaser scenes (title, overworld, battle) and the shared panels.
 
 ## Develop
@@ -253,12 +261,14 @@ npm install
 npm run dev        # Vite dev server (entry: dev.html)
 npm run sim        # headless bot: node tools/sim.mjs [runs] [ascension] [auto|careless|careful] [hearts] [first seed]
 npm run deploy     # single-file build -> index.html at the repo root
-npm test           # the rules that must not drift (31 assert-based checks)
+npm test           # the rules that must not drift (32 assert-based checks)
 node tools/levers.mjs 150      # how far each decision moves an even fight
 node tools/tune.mjs 10 400 9   # refit the enemy trim to target win rates
 node tools/sheet.mjs out.png   # contact sheet of every species as the generator draws it, at its three sizes
 blender -b -P tools/blender/creatures.py -- all   # render the sixty pictures again (see art/creatures/README.md)
 blender -b -P tools/blender/things.py -- all      # render the items, relics, scenery, people and emblems again
+blender -b -P tools/blender/creatures.py -- anim all   # render every creature's frames of movement again (art/anim/)
+blender -b -P tools/blender/things.py -- anim npc      # and every person's
 ```
 
 ## Balance

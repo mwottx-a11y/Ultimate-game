@@ -10,16 +10,16 @@ import { ELEM } from '../data/core.js';
 import { rgb, toHsl, fromHsl } from './pixel.js';
 
 // aspects and shinies are tinted from the one picture, as the drawn creatures recolour themselves
-function tinted(img, aspect, shiny) {
-  if (!aspect && !shiny) return img;
-  const d = new Uint8ClampedArray(img.data), a = aspect ? rgb(ELEM[aspect].c) : null;
+export function tintData(d, aspect, shiny) {
+  const a = aspect ? rgb(ELEM[aspect].c) : null;
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
     if (shiny) { const [h, s, l] = toHsl((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]), c = rgb(fromHsl(h + 140, s, l)); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; }
     if (a) for (let k = 0; k < 3; k++) d[i + k] += (a[k] - d[i + k]) * 0.3;
   }
-  return { ...img, data: d };
+  return d;
 }
+function tinted(img, aspect, shiny) { return !aspect && !shiny ? img : { ...img, data: tintData(new Uint8ClampedArray(img.data), aspect, shiny) }; }
 // How finely a picture is kept in the atlas, in texels to the art unit, by stars. A little finer than the drawn
 // creatures (TEXELS: 6, 8, 10), since a render has more in it, and no finer: every creature in a fight, on the bench
 // and in the camp has to fit in the atlas at once, and a full atlas forgets them all and starts again.

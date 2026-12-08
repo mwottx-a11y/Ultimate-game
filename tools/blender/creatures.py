@@ -3,6 +3,7 @@
 #
 #   blender -b -P tools/blender/creatures.py -- all            every species
 #   blender -b -P tools/blender/creatures.py -- cindkit rivet  some of them
+#   blender -b -P tools/blender/creatures.py -- anim all       every species' frames of movement (art/anim/, see pose())
 #
 # or, inside a running Blender:  import creatures; creatures.render(['cindkit'])
 #
@@ -41,6 +42,7 @@ class Ctx:
         self.sp, self.L, self.r = sp, sp.get('look') or {}, random.Random(sp['seed'])
         self.c1, self.c2, self.c3 = (hexrgb(c) for c in sp['col'])
         self.elem, self.mats, self.parts, self.fly = sp['elem'], {}, [], bool((sp.get('look') or {}).get('fly'))
+        self.g = None     # the group parts are being added to (see GROUP); None lets a part's name decide
         coll = bpy.data.collections.get(COLL)
         if not coll: coll = bpy.data.collections.new(COLL); bpy.context.scene.collection.children.link(coll)
         self.coll = coll
@@ -87,10 +89,16 @@ class Ctx:
         me = bpy.data.meshes.new('wc_' + name); bm.to_mesh(me); bm.free()
         ob = bpy.data.objects.new('wc_' + name, me); self.coll.objects.link(ob)
         if mat: me.materials.append(mat)
+        ob['g'] = 'fx' if name == 'mote' else self.g or GROUP.get(name, 'body')
         if smooth:
             for p in me.polygons: p.use_smooth = True
         self.parts.append(ob); return ob
 
+
+# What a part belongs to, by its name, when the plan has not said (cx.g): a pose moves a creature a group at a time.
+# leg, hleg, arm and wing are split into the two sides by where the part lies.
+GROUP = {'tail': 'tail', 'tail_tip': 'tail', 'wing': 'wing', 'wing_bone': 'wing', 'wing_vein': 'wing', 'feather': 'wing', 'leg': 'leg', 'paw': 'leg', 'foot': 'leg', 'toe': 'leg', 'shin': 'leg',
+         'arm': 'arm', 'hand': 'arm', 'fist': 'arm', 'shoulder': 'arm', 'pauldron': 'arm', 'feeler': 'head', 'feeler_tip': 'head', 'jaw': 'head'}
 
 def clear():
     coll = bpy.data.collections.get(COLL)
@@ -309,7 +317,8 @@ def motes(cx, pts, size, col=None, glow=3.0):
     for p in pts:
         p = V(p); s = size * cx.r.uniform(0.7, 1.2); octa(cx, p - V((0, 0, s)), p + V((0, 0, s)), s * 0.9, s * 0.9, m, waist=0.5, name='mote')
 
-def tail(cx, root, kind, size=1.0, side=-1):
+def tail(cx, *a, **k): g, cx.g = cx.g, cx.g or 'tail'; _tail(cx, *a, **k); cx.g = g
+def _tail(cx, root, kind, size=1.0, side=-1):
     """A tail from root, sweeping out to the side and up. (The creature is turned to its left, so its right side shows.)"""
     if not kind or kind == 'none': return
     r0 = V(root); s = size; m = cx.mat(cx.c1)
@@ -382,12 +391,14 @@ def beast(cx):
     if L.get('wings'): wings(cx, (0, 0.5, 0.95), 0.85, 'bat', col=cx.c2, edge=cx.c3)
     body = ico(cx, bc, bs, m1, name='body')
     for sg in (-1, 1):
-        ico(cx, (sg * 0.5, 0.2, 0.34), (0.3, 0.42, 0.34), m1, name='haunch')
-        ico(cx, (sg * 0.56, -0.32, 0.1), (0.2, 0.3, 0.12), m2 if belly else m1, sub=1, name='foot')
+        cx.g = 'hleg'; ico(cx, (sg * 0.5, 0.2, 0.34), (0.3, 0.42, 0.34), m1, name='haunch')
+        ico(cx, (sg * 0.56, -0.32, 0.1), (0.2, 0.3, 0.12), m2 if belly else m1, sub=1, name='foot'); cx.g = None
         cone(cx, (sg * 0.26, -0.3, 0.74), (sg * 0.28, -0.46, 0.14), 0.17, 0.14, m1, name='leg')
         ico(cx, (sg * 0.28, -0.54, 0.1), (0.19, 0.24, 0.12), m2 if belly else m1, sub=1, name='paw')
     if belly: ico(cx, (0, -0.2, 0.6), (0.38, 0.36, 0.42), m2, name='belly')
-    if L.get('spikes'): spikes(cx, bc, (0.66, 0.66, 0.66), rows=3, n=6, size=1.1, arc=(8, 62), spread=100); spikes(cx, hc, hs, rows=3, n=5, size=0.85, arc=(34, 80), spread=70)
+    if L.get('spikes'): spikes(cx, bc, (0.66, 0.66, 0.66), rows=3, n=6, size=1.1, arc=(8, 62), spread=100)
+    cx.g = 'head'
+    if L.get('spikes'): spikes(cx, hc, hs, rows=3, n=5, size=0.85, arc=(34, 80), spread=70)
     head = ico(cx, hc, hs, m1, name='head')
     if L.get('ears', 'point') == 'point':
         for sg in (-1, 1): octa(cx, (sg * 0.52, -0.08, 1.2), (sg * 0.86, -0.04, 1.06), 0.3, 0.2, m2 if belly else m1, waist=0.4, name='cheek')
@@ -399,7 +410,7 @@ def beast(cx):
     if L.get('gem'): gem(cx, surf(hc, hs, dirv(0, 38))[0] + V((0, -0.03, 0)), 0.1)
     pat = L.get('pattern')
     if pat not in (None, 'belly'):
-        pattern(cx, body, pat, bc, bs)
+        cx.g = None; pattern(cx, body, pat, bc, bs); cx.g = 'head'
         if pat == 'stripes': pattern(cx, head, pat, hc, hs)
         elif pat == 'plates': p, n = surf(hc, hs, dirv(0, 50)); ico(cx, p + n * 0.02, (0.4, 0.26, 0.075), cx.mat(cx.c2, 'metal'), sub=1, jit=0.02, r=n.to_track_quat('Z', 'Y').to_matrix().to_4x4(), name='plate'); ico(cx, p + n * 0.1, 0.045, cx.mat(cx.c3, 'glow', 1.2), sub=1, jit=0, name='rivet')
 
@@ -419,7 +430,7 @@ def bird(cx):
             octa(cx, sh + V((0, -0.05 * i, 0.05)), sh + V((sg * dx, 0.1 - 0.06 * i, dz)), w, 0.2, cx.mat(mix(cx.c1, cx.c2, 0.25 + 0.3 * i) if not i else mix(cx.c1, INK, 0.22), 'soft'), waist=0.35, roll=sg * 15, name='wing')
         for t in (-1, 0, 1): cone(cx, (sg * 0.24, -0.1, 0.1), (sg * 0.24 + t * 0.12, -0.42, 0.03), 0.055, 0.02, m3, segs=4, name='toe')
         cone(cx, (sg * 0.24, -0.08, 0.34), (sg * 0.24, -0.1, 0.08), 0.05, 0.06, m3, segs=4, name='shin')
-    ico(cx, hc, hs, m1, name='head')
+    cx.g = 'head'; ico(cx, hc, hs, m1, name='head')
     if owl:
         for sg in (-1, 1):
             ico(cx, (sg * 0.25, -0.4, 1.42), (0.27, 0.14, 0.29), m2, sub=1, jit=0.02, name='face')
@@ -438,12 +449,12 @@ def biped(cx):
     ico(cx, bc, bs, m1, name='body'); ico(cx, (0, -0.15, 0.7), (0.3, 0.27, 0.32), m2, name='belly')
     for sg in (-1, 1):
         tube(cx, [(sg * 0.4, 0, 0.92), (sg * 0.64, -0.06, 0.7), (sg * 0.62, -0.2, 0.48)], [0.13, 0.115, 0.1], m1, segs=6, name='arm'); ico(cx, (sg * 0.62, -0.24, 0.42), 0.14, m2, sub=1, name='hand')
-    ico(cx, hc, hs, m1, name='head'); ico(cx, (0, -0.52, 1.26), (0.22, 0.14, 0.14), cx.mat(mix(cx.c1, WHITE, 0.2)), sub=1, jit=0.02, name='muzzle')
+    cx.g = 'head'; ico(cx, hc, hs, m1, name='head'); ico(cx, (0, -0.52, 1.26), (0.22, 0.14, 0.14), cx.mat(mix(cx.c1, WHITE, 0.2)), sub=1, jit=0.02, name='muzzle')
     ico(cx, (0, -0.63, 1.2), (0.09, 0.04, 0.03), cx.mat(mix(INK, cx.c1, 0.15), 'eye'), sub=1, jit=0, name='mouth')
     ears(cx, hc, hs, L.get('ears', 'round')); horns(cx, hc, hs, L.get('horns', 0), 1.0)
-    eyes(cx, hc, hs, L.get('eyes'), el=8, spread=30)
+    eyes(cx, hc, hs, L.get('eyes'), el=8, spread=30); cx.g = None
     if L.get('gem'): gem(cx, (0, -0.44, 0.84), 0.13); ico(cx, (0, -0.38, 0.84), (0.2, 0.08, 0.2), cx.mat(mix(cx.c2, INK, 0.35), 'metal'), sub=1, jit=0, name='setting')
-    var = VARIANT.get(cx.sp['id'])
+    var = VARIANT.get(cx.sp['id']); cx.g = 'head' if var == 'nurse' else 'arm'     # a cap is worn; a book or a wand is carried
     if var == 'nurse':    # a cap with a cross, and an aerial
         box(cx, (0, -0.16, 1.98), (0.56, 0.36, 0.22), cx.mat(mix(cx.c1, WHITE, 0.5), 'soft'), 0.05, r=rot(x=-14), name='cap')
         for size in ((0.2, 0.04, 0.07), (0.07, 0.04, 0.2)): box(cx, (0, -0.37, 1.94), size, cx.mat(cx.c2, 'glow', 1.2), 0.0, r=rot(x=-14), name='cross')
@@ -465,12 +476,13 @@ def golem(cx):
         big.append(box(cx, (sg * 0.74, 0.05, 1.3), (0.56, 0.62, 0.52), rock, 0.12, r=rot(y=sg * 14), jit=j * 1.4, name='shoulder'))
         box(cx, (sg * 0.86, 0.0, 0.84), (0.34, 0.38, 0.5), dark, 0.07, r=rot(y=sg * 6), jit=j, name='arm')
         big.append(box(cx, (sg * 0.9, -0.1, 0.38), (0.5, 0.54, 0.5), lit, 0.1, r=rot(y=sg * 8, z=sg * 10), jit=j * 1.4, name='fist'))
-    hc, hs = (0, -0.08, 1.62), (0.33, 0.3, 0.26); head = box(cx, hc, (0.66, 0.6, 0.52), rock, 0.1, jit=j, name='head'); big.append(head)
-    box(cx, (0, -0.2, 1.49), (0.5, 0.42, 0.14), dark, 0.04, name='jaw')
+    cx.g = 'head'; hc, hs = (0, -0.08, 1.62), (0.33, 0.3, 0.26); head = box(cx, hc, (0.66, 0.6, 0.52), rock, 0.1, jit=j, name='head'); big.append(head)
+    box(cx, (0, -0.2, 1.49), (0.5, 0.42, 0.14), dark, 0.04, name='jaw'); cx.g = None
     # the heart: a jewel in a socket
     ico(cx, (0, -0.4, 0.98), (0.27, 0.1, 0.27), cx.mat(mix(cx.c1, INK, 0.55), 'body'), sub=1, jit=0, name='socket'); gem(cx, (0, -0.47, 0.98), 0.2, col=cx.c3 if pat != 'cracks' else cx.c2)
     if pat == 'cracks':
-        for ob in big: cracks(cx, ob, cx.mat(mix(cx.c2, cx.c3, 0.35), 'glow', 4.0), n=4, steps=3, width=0.03)
+        for ob in big: cx.g = ob['g']; cracks(cx, ob, cx.mat(mix(cx.c2, cx.c3, 0.35), 'glow', 4.0), n=4, steps=3, width=0.03)
+        cx.g = None
     if pat == 'plates':
         rv = cx.mat(cx.c2, 'metal')
         for sg in (-1, 1):
@@ -478,14 +490,15 @@ def golem(cx):
             box(cx, (sg * 0.74, -0.02, 1.58), (0.4, 0.5, 0.1), rv, 0.04, r=rot(y=sg * 14), name='pauldron')
         box(cx, (0, -0.36, 1.28), (0.7, 0.08, 0.12), rv, 0.03, name='band')
     if L.get('horns'):
-        wood = cx.mat(mix(cx.c1, cx.c3, 0.35), 'horn')
+        wood = cx.mat(mix(cx.c1, cx.c3, 0.35), 'horn'); cx.g = 'head'
         for sg in (-1, 1):
             a = V((sg * 0.26, 0, 1.82)); b = a + V((sg * 0.3, 0.02, 0.3)); c = b + V((sg * 0.06, 0, 0.36)); tube(cx, [a, b, c], [0.1, 0.075, 0.02], wood, segs=5, name='horn'); tube(cx, [b, b + V((sg * 0.26, 0, 0.14))], [0.06, 0.015], wood, segs=5, name='horn')
             if cx.elem == 'nature': leaf(cx, c - V((0, 0, 0.1)), c + V((sg * 0.3, -0.05, 0.16)), 0.2); leaf(cx, b, b + V((sg * 0.4, -0.08, -0.02)), 0.18)
+    cx.g = None
     if VARIANT.get(cx.sp['id']) == 'cog': cog(cx, (-0.62, 0.5, 1.62), 0.42, cx.mat(cx.c2, 'metal')); cog(cx, (0.7, 0.5, 1.7), 0.28, cx.mat(mix(cx.c2, cx.c1, 0.4), 'metal'), teeth=6)
     if cx.elem == 'nature':
         for p, d in (((-0.5, -0.36, 1.2), (-0.26, -0.1, 0.2)), ((0.5, -0.3, 0.72), (0.24, -0.14, 0.14)), ((-0.88, -0.3, 0.6), (-0.2, -0.1, 0.2))): leaf(cx, p, V(p) + V(d), 0.18)
-    eyes(cx, hc, (0.34, 0.31, 0.26), L.get('eyes', 'glow'), el=4, spread=30, size=1.5 if L.get('eyes') == 'one' else 1.25)
+    cx.g = 'head'; eyes(cx, hc, (0.34, 0.31, 0.26), L.get('eyes', 'glow'), el=4, spread=30, size=1.5 if L.get('eyes') == 'one' else 1.25)
 
 def ghost(cx):
     L = cx.L; m1 = cx.mat(cx.c1, 'body'); m2 = cx.mat(cx.c2, 'body'); hc, hs = (0, 0, 1.2), (0.68, 0.68, 0.6)
@@ -519,7 +532,7 @@ def bug(cx):
         a, _ = surf(hc, hs, dirv(sg * 24, 62)); tube(cx, [a - V((0, 0, 0.1)), a + V((sg * 0.16, -0.1, 0.34)), a + V((sg * 0.36, -0.3, 0.42))], [0.035, 0.03, 0.022], dk, segs=4, name='feeler')
         ico(cx, a + V((sg * 0.38, -0.32, 0.43)), 0.07, cx.mat(cx.c3, 'glow', 2.0), sub=1, jit=0, name='feeler_tip')
         octa(cx, (sg * 0.16, -0.52, 1.14), (sg * 0.06, -0.66, 0.92), 0.14, 0.1, cx.mat(cx.c3, 'horn'), waist=0.3, name='jaw')
-    ico(cx, hc, hs, m1, name='head')
+    cx.g = 'head'; ico(cx, hc, hs, m1, name='head')
     eyes(cx, hc, hs, L.get('eyes', 'dot'), el=8, spread=36, size=1.7 if L.get('eyes') in (None, 'dot') else 1.15)
 
 def serpent(cx):
@@ -582,7 +595,7 @@ def fairy(cx):
         tube(cx, [(sg * 0.24, 0, 0.9), (sg * 0.42, -0.1, 0.74), (sg * 0.4, -0.22, 0.6)], [0.07, 0.06, 0.05], m1, segs=5, name='arm')
         if not bat:
             a, _ = surf(hc, hs, dirv(sg * 20, 66)); tube(cx, [a - V((0, 0, 0.08)), a + V((sg * 0.14, -0.04, 0.36)), a + V((sg * 0.34, -0.12, 0.46))], [0.03, 0.026, 0.02], cx.mat(mix(cx.c1, INK, 0.35)), segs=4, name='feeler'); ico(cx, a + V((sg * 0.36, -0.13, 0.48)), 0.075, cx.mat(cx.c3, 'glow', 3.0), sub=1, jit=0, name='feeler_tip')
-    ico(cx, hc, hs, m1, name='head')
+    cx.g = 'head'; ico(cx, hc, hs, m1, name='head')
     if bat: ears(cx, hc, hs, 'point'); ico(cx, (0, -0.5, 1.26), (0.1, 0.06, 0.07), cx.mat(mix(INK, cx.c1, 0.2), 'eye'), sub=1, jit=0, name='nose')
     eyes(cx, hc, hs, L.get('eyes'), el=4, spread=32, size=1.05)
     motes(cx, [(-1.0, -0.3, 0.5), (1.05, -0.2, 0.3), (0.8, -0.4, 1.9), (-0.7, -0.3, 2.0)], 0.06)
@@ -749,7 +762,7 @@ def species():
     with open(os.path.join(HERE, 'species.json')) as f: return {s['id']: s for s in json.load(f)}
 
 def build(sp):
-    clear(); cx = Ctx(sp); PLANS[sp['plan']](cx); flourish(cx); return cx
+    clear(); cx = Ctx(sp); PLANS[sp['plan']](cx); cx.g = 'fx'; flourish(cx); cx.g = None; return cx
 
 def render(ids=None, out=OUT):
     """Build and render the species named (all with a plan that is written, if none are). -> {id: (w, h)}"""
@@ -774,6 +787,195 @@ def sheet(path, ids=None, src=OUT, cols=10, bg=(0.15, 0.21, 0.17), scale=1.0):
     out = bpy.data.images.new('wc_sheet', cv.shape[1], cv.shape[0], alpha=True); out.pixels.foreach_set(cv.ravel()); out.filepath_raw = path; out.file_format = 'PNG'; out.save(); bpy.data.images.remove(out)
     return cv.shape[1], cv.shape[0]
 
+# ---------------------------------------------------------------- poses, and the strip of frames the game animates
+# A creature is not rigged. It is a handful of solids, each of which knows its group (head, tail, legL, wingR...), and
+# a pose turns each group about a joint, or bends the whole creature where it has no joints (a snake, a ghost, a blob).
+# The game plays these as frames: FRONT from the front, BACK the same creature seen from behind, for the fight.
+FRONT, BACK = ('idle', 'w1', 'w2', 'atk', 'eat'), ('b', 'bw1', 'bw2', 'batk')
+ANIM = os.path.join(ROOT, 'art', 'anim')
+ANIM_S = 10           # pixels to the art unit in a strip (the single pictures are 16); the game is told the same (src/gfx/anim.js)
+SIDED = ('leg', 'hleg', 'arm', 'wing')
+
+def about(p, M): return Matrix.Translation(V(p)) @ M @ Matrix.Translation(-V(p))
+def lift(z=0.0, y=0.0, x=0.0): return Matrix.Translation((x, y, z))
+def groups(cx):
+    G = {}
+    for ob in cx.parts:
+        g = ob.get('g', 'body')
+        if g in SIDED: g += 'R' if sum(v.co.x for v in ob.data.vertices) > 0 else 'L'
+        G.setdefault(g, []).append(ob)
+    return G
+def move(obs, M):
+    for ob in obs: ob.data.transform(M)
+def deform(obs, fn):
+    for ob in obs:
+        n = len(ob.data.vertices); co = np.empty(n * 3, dtype=np.float32); ob.data.vertices.foreach_get('co', co)
+        ob.data.vertices.foreach_set('co', fn(co.reshape(-1, 3).astype(np.float64)).astype(np.float32).ravel()); ob.data.update()
+def bend(obs, z0, z1, deg, axis='x', y0=0.0):
+    """Lean everything above z0 over, a little at z0 and by deg from z1 up: forwards (axis x) or to the side (axis y)."""
+    def fn(co):
+        t = np.clip((co[:, 2] - z0) / (z1 - z0), 0, 1); t = t * t * (3 - 2 * t); a = np.radians(deg) * t; c, s = np.cos(a), np.sin(a); z = co[:, 2] - z0
+        if axis == 'x': y = co[:, 1] - y0; co[:, 1], co[:, 2] = y0 + y * c - z * s, z0 + y * s + z * c
+        else: x = co[:, 0].copy(); co[:, 0], co[:, 2] = x * c + z * s, z0 - x * s + z * c
+        return co
+    deform(obs, fn)
+def squash(obs, k):
+    """Shorter and wider (k < 1) or taller and thinner, feet where they were."""
+    w = 1 / math.sqrt(k); move(obs, Matrix.Diagonal((w, w, k, 1)))
+
+def pose(cx, name):
+    """Put a built creature into one of the poses of FRONT (a pose of BACK is the same pose, seen from behind).
+    Forwards is -y. rot(x=a) about a joint tips what is above it forwards, and swings what hangs below it back."""
+    base = {'b': 'idle', 'bw1': 'w1', 'bw2': 'w2', 'batk': 'atk'}.get(name, name)
+    if base == 'idle': return
+    G = groups(cx); g = lambda *ks: [ob for k in ks for ob in G.get(k, [])]; plan = cx.sp['plan']; fly = cx.fly or plan in ('ghost', 'fairy')
+    live = [ob for ob in cx.parts if ob.get('g') != 'fx']; limbs = set(g('legL', 'legR', 'hlegL', 'hlegR')); upper = [ob for ob in live if ob not in limbs]
+    walk = base in ('w1', 'w2'); s = -1 if base == 'w2' else 1; atk, eat = base == 'atk', base == 'eat'
+    R = lambda p, x=0, y=0, z=0: about(p, rot(x, y, z)); side = lambda k: ((k + 'R', 1), (k + 'L', -1))
+    def flap(root, a):      # wings up (a > 0) or down
+        for k, sg in side('wing'): move(g(k), R(root, y=-sg * a))
+    def step(hip, a, up=0.06):   # one leg forward and lifted, the other back
+        for k, sg in side('leg'): h = (sg * hip[0], hip[1], hip[2]); move(g(k), lift(up if sg * s > 0 else 0) @ R(h, x=-a * sg * s))
+
+    if plan == 'beast':
+        neck, hip, tl, wr = (0, 0.1, 1.0), (0.27, -0.3, 0.74), (-0.3, 0.5, 0.3), (0, 0.5, 0.95)
+        if walk:
+            step(hip, 24, 0.08); move(g('hlegR'), lift(y=0.05 * s)); move(g('hlegL'), lift(y=-0.05 * s))
+            move(g('head'), R(neck, y=-5 * s)); move(g('tail'), R(tl, z=16 * s)); flap(wr, 8 * s); move(upper, lift(0.03) @ R((0, 0, 0.3), y=4 * s))
+        elif atk:
+            move(g('head'), lift(y=-0.1) @ R(neck, x=-10, y=-6)); move(g('tail'), R(tl, x=-30)); flap(wr, 26)
+            move(g('legR'), lift(0.24, -0.12, 0.12) @ R(hip, x=-112)); move(g('legL'), lift(0, -0.08)); move(upper, lift(0.05, -0.2) @ R((0, 0.3, 0.2), x=16))
+        elif eat:
+            move(g('head'), lift(-0.2, -0.1) @ R(neck, x=34)); move(g('tail'), R(tl, x=-14)); move(upper, R((0, 0.3, 0.2), x=10))
+    elif plan == 'bird':
+        neck, hip, tl = (0, 0, 1.05), (0.24, -0.08, 0.34), (-0.1, 0.5, 0.56); sh = lambda sg: (sg * 0.5, 0.12, 1.0)
+        def spread(a):
+            for k, sg in side('wing'): move(g(k), R(sh(sg), y=-sg * a))
+        if walk: step(hip, 22, 0.08); move(g('head'), lift(y=-0.04 * s) @ R(neck, y=-4 * s)); move(g('tail'), R(tl, z=10 * s)); spread(6 if s > 0 else 0); move(upper, lift(0.03) @ R((0, 0, 0.3), y=5 * s))
+        elif atk: spread(78); move(g('head'), lift(y=-0.08) @ R(neck, x=16)); move(g('tail'), R(tl, x=-20)); move(live, lift(0.1, -0.1) @ R((0, 0, 0.35), x=10))
+        elif eat: move(g('head'), R(neck, x=34)); move(g('tail'), R(tl, x=-24)); move(upper, lift(-0.04, -0.06) @ R((0, 0, 0.4), x=40))
+    elif plan == 'biped':
+        neck, hip, tl, wr = (0, 0, 1.05), (0.22, 0.05, 0.52), (-0.2, 0.36, 0.5), (0, 0.36, 1.0); sh = lambda sg: (sg * 0.4, 0, 0.92)
+        if walk:
+            step(hip, 26, 0.05)
+            for k, sg in side('arm'): move(g(k), R(sh(sg), x=24 * sg * s))
+            move(g('head'), R(neck, y=-3 * s)); move(g('tail'), R(tl, z=14 * s)); flap(wr, 8 * s); move(upper, lift(0.03) @ R((0, 0, 0.3), y=3 * s))
+        elif atk:
+            move(g('armR'), R(sh(1), x=-104)); move(g('armL'), R(sh(-1), x=28)); move(g('legR'), R((hip[0], hip[1], hip[2]), x=14)); move(g('legL'), R((-hip[0], hip[1], hip[2]), x=-14))
+            move(g('tail'), R(tl, x=-24)); flap(wr, 24); move(upper, lift(0.0, -0.1) @ R((0, 0.05, 0.5), x=11))
+        elif eat:
+            for k, sg in side('arm'): move(g(k), R(sh(sg), x=-34))
+            move(g('head'), R(neck, x=26)); move(upper, R((0, 0.05, 0.5), x=30))
+    elif plan == 'golem':
+        neck, hip = (0, 0, 1.4), (0.3, 0.05, 0.48); sh = lambda sg: (sg * 0.74, 0.05, 1.3)
+        if walk:
+            step(hip, 12, 0.1)
+            for k, sg in side('arm'): move(g(k), R(sh(sg), x=16 * sg * s))
+            move(upper, lift(0.02) @ R((0, 0, 0.5), y=5 * s))
+        elif atk: move(g('armR'), R(sh(1), x=-142)); move(g('armL'), R(sh(-1), x=22)); move(g('head'), R(neck, x=-6)); move(upper, lift(0, -0.08) @ R((0, 0.05, 0.5), x=10))
+        elif eat:
+            for k, sg in side('arm'): move(g(k), R(sh(sg), x=-14))
+            move(g('head'), R(neck, x=24)); move(upper, R((0, 0.05, 0.5), x=16))
+    elif plan == 'ghost':
+        sh = lambda sg: (sg * 0.56, -0.1, 1.02)
+        if walk:
+            for k, sg in side('arm'): move(g(k), R(sh(sg), x=-18 * sg * s))
+            bend(live, 0.2, 1.7, 9 * s, 'y'); move(live, lift(0.05 * s))
+        elif atk:
+            for k, sg in side('arm'): move(g(k), R(sh(sg), x=-74, y=-sg * 10))
+            bend(live, 0.3, 1.6, 16); squash(live, 1.06); move(live, lift(0.05, -0.1))
+        elif eat: bend(live, 0.3, 1.5, 36); move(live, lift(-0.1, -0.05))
+    elif plan == 'bug':
+        neck, wr = (0, 0, 1.0), (0, 0.22, 1.02)
+        legs = {sg: sorted(g(k), key=lambda ob: sum(v.co.y for v in ob.data.vertices) / len(ob.data.vertices)) for k, sg in side('leg')}
+        if walk:
+            if fly: flap(wr, 18 if s > 0 else -14); move(live, lift(0.05 * s))
+            else:
+                for sg, obs in legs.items():
+                    for i, ob in enumerate(obs): up = (i + (sg > 0)) % 2 == (s > 0); move([ob], lift(0.1 if up else 0) @ R((sg * 0.3, 0, 0.9), z=sg * (13 if up else -9)))
+                flap(wr, 6 * s); move(upper, lift(0.02) @ R((0, 0, 0.3), y=3 * s))
+        elif atk:
+            flap(wr, 30); move(g('head'), lift(y=-0.05) @ R(neck, x=-10))
+            if not fly:
+                for sg, obs in legs.items(): move(obs[:1], lift(0.22, -0.06) @ R((sg * 0.3, -0.1, 0.9), x=-34))
+            move(upper, lift(0.03, -0.12) @ R((0, 0.3, 0.3), x=14))
+        elif eat: move(g('head'), lift(-0.1, -0.04) @ R(neck, x=28)); move(upper, lift(-0.12 if fly else 0) @ R((0, 0.3, 0.3), x=13))
+    elif plan == 'serpent':
+        if walk: bend(live, 0.3, 1.7, 10 * s, 'y'); deform(live, lambda co: co + np.stack([0.07 * s * np.sin(co[:, 1] * 3.2) * (co[:, 2] < 0.75), 0 * co[:, 1], 0 * co[:, 2]], axis=1))
+        elif atk: bend(live, 0.85, 1.4, 34, y0=0.15); move(live, lift(0, -0.08))
+        elif eat: bend(live, 0.7, 1.35, 56, y0=0.1)
+    elif plan == 'plant':
+        if walk: step((0.3, -0.16, 0.2), 20, 0.07); bend(upper, 0.15, 1.5, 7 * s, 'y'); move(upper, lift(0.03))
+        elif atk: bend(upper, 0.25, 1.3, 22); squash(upper, 1.08); move(live, lift(0.03, -0.08))
+        elif eat: bend(upper, 0.2, 1.1, 20); squash(upper, 0.94)
+    elif plan == 'fairy':
+        neck, wr = (0, 0, 1.05), (0, 0.2, 1.0); sh = lambda sg: (sg * 0.24, 0, 0.9)
+        if walk:
+            flap(wr, 18 if s > 0 else -14); move(live, lift(0.05 * s))
+            for k, sg in side('leg'): move(g(k), R((sg * 0.12, 0, 0.44), x=8 * sg * s))
+        elif atk:
+            for k, sg in side('arm'): move(g(k), R(sh(sg), x=-88))
+            flap(wr, 28); move(live, lift(0.04, -0.1) @ R((0, 0, 0.6), x=12))
+        elif eat: move(g('head'), R(neck, x=20)); flap(wr, 14); move(live, lift(-0.16) @ R((0, 0, 0.5), x=24))
+    else:   # blob
+        if walk:
+            squash(live, 0.86 if s > 0 else 1.13)
+            if s < 0: move(live, lift(0.1))
+        elif atk: bend(live, 0.1, 1.2, 22); squash(live, 1.14); move(live, lift(0.05, -0.12))
+        elif eat: squash(live, 0.84); bend(live, 0.1, 1.0, 22)
+    for ob in live: ob.data.update()
+
+def extent(cx, yaw, el):
+    """Turn the creature and say where it lies as the camera sees it. -> (fwd, right, up, (u0, u1, v0, v1))"""
+    Rm = rot(z=yaw)
+    for ob in cx.parts: ob.matrix_world = Rm
+    bpy.context.view_layer.update()
+    e = math.radians(el); fwd = V((0, math.cos(e), -math.sin(e))); right = V((1, 0, 0)); up = fwd.cross(right).normalized()
+    if up.z < 0: up = -up
+    us, vs = [], []
+    for ob in cx.parts:
+        co = np.empty(len(ob.data.vertices) * 3, dtype=np.float32); ob.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3) @ np.array(Rm.to_3x3()).T
+        us.append(co @ np.array(right)); vs.append(co @ np.array(up))
+    u = np.concatenate(us); v = np.concatenate(vs); return fwd, right, up, (float(u.min()), float(u.max()), float(v.min()), float(v.max()))
+
+def strip(path, frames, inner, pad, el=9, ss=3, line=1.6, ink=None, colours=192, room=(2.0, 1.5)):
+    """Render frames side by side into one picture, every frame to the same scale and standing on the same line.
+    frames: [(make, yaw, anchor)]. make() -> a built, posed Ctx. The first frame sets the scale: it stands `inner` pixels
+    tall, `pad` above the bottom edge. A frame with anchor set gives the centre line and the ground for those after it
+    (the first frame of each view). Cells are then cut down together to what the widest and tallest frame needs,
+    still centred on that line, so a frame is cell k of n across the picture. -> (cell width, height, frames)"""
+    cam = stage(); sc = bpy.context.scene; cells = []; ppu = None
+    try: sc.eevee.taa_render_samples = 16
+    except Exception: pass
+    for make, yaw, anchor in frames:
+        cx = make(); fwd, right, up, (u0, u1, v0, v1) = extent(cx, yaw, el)
+        if ppu is None: ppu = inner / (v1 - v0); W = int(math.ceil(max((u1 - u0) * room[0], (v1 - v0) * 1.3) * ppu / 2)) * 2 + 8; H = int(math.ceil((v1 - v0) * room[1] * ppu + 2 * pad))
+        if anchor: cu, g0 = (u0 + u1) / 2, v0
+        centre = right * cu + up * (g0 + (H / 2 - pad) / ppu); cam.location = centre - fwd * 20; cam.rotation_euler = fwd.to_track_quat('-Z', 'Y').to_euler()
+        cam.data.ortho_scale = max(W, H) / ppu; cam.data.clip_start, cam.data.clip_end = 0.1, 100
+        w, h = W * ss, H * ss; sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = w, h, 100
+        tmp = os.path.join(bpy.app.tempdir, 'wc_strip.png'); sc.render.filepath = tmp; bpy.ops.render.render(write_still=True)
+        im = bpy.data.images.load(tmp, check_existing=False); px = np.empty(w * h * 4, dtype=np.float32); im.pixels.foreach_get(px); bpy.data.images.remove(im)
+        px = outline(px.reshape(h, w, 4), line * ss, ink(cx) if ink else mix(mul(cx.c1, 0.4), INK, 0.5)); px[..., :3] *= px[..., 3:4]
+        small = px.reshape(H, ss, W, ss, 4).mean(axis=(1, 3)); nz = small[..., 3] > 1e-4
+        for k in range(3): small[..., k][nz] /= small[..., 3][nz]
+        cells.append(small)
+    A = np.max([c[..., 3] for c in cells], axis=0) > 0.02; rows = np.where(A.any(axis=1))[0]; cols = np.where(A.any(axis=0))[0]
+    if cols[0] == 0 or cols[-1] == W - 1 or rows[-1] == H - 1: print('strip: a frame runs off its cell:', path)
+    half = int(max(W / 2 - cols[0], cols[-1] + 1 - W / 2)) + 1; x0, x1 = max(0, W // 2 - half), min(W, W // 2 + half); top = min(H, rows[-1] + 2)
+    write_png(path, np.concatenate([c[:top, x0:x1] for c in cells], axis=1), colours); return x1 - x0, top, len(cells)
+
+def anim(ids=None, out=ANIM):
+    """Render the strip of frames (FRONT then BACK) of the species named, all of them if none are. -> {id: (cell w, h, n)}"""
+    all_sp = species(); ids = ids or [i for i, sp in all_sp.items() if sp['plan'] in PLANS]; os.makedirs(out, exist_ok=True); done = {}; k = ANIM_S / 16
+    for i in ids:
+        sp = all_sp[i]
+        def make(name, sp=sp): cx = build(sp); pose(cx, name); return cx
+        frames = [(lambda n=n: make(n), YAW, j == 0) for j, n in enumerate(FRONT)] + [(lambda n=n: make(n), 180 - YAW, j == 0) for j, n in enumerate(BACK)]
+        done[i] = strip(os.path.join(out, i + '.png'), frames, (TALL - 8) * k, 4 * k); print(i, done[i], flush=True)
+    return done
+
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    print(render(None if not args or args == ['all'] else args))
+    if args[:1] == ['anim']: print(anim(None if args[1:] in ([], ['all']) else args[1:]))
+    else: print(render(None if not args or args == ['all'] else args))

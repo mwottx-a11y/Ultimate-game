@@ -10,6 +10,7 @@ import { hooks } from './sim/run.js';
 import { getSpecies } from './data/species.js';
 import { G, FONT } from './ui/kit.js';
 import { loadArt, loadThings, ART_FRAMES } from './gfx/art.js';
+import { buildAnim } from './gfx/anim.js';
 import { TitleScene } from './ui/title.js';
 import { WorldScene } from './ui/overworld.js';
 import { BattleScene } from './ui/battle.js';
@@ -21,7 +22,7 @@ async function boot() {
   const atlas = G.atlas = buildAtlas(document, FONT, ART_FRAMES);
   await loadThings(atlas);                              // finished pictures of everything else (art/things/, art/glyphs/)
   await loadArt(atlas);                                 // finished creature art, where there is any (art/creatures/)
-  G.world = new World(document.getElementById('three'), atlas, save.opts);
+  G.world = new World(document.getElementById('three'), atlas, save.opts, G.anim = buildAnim());   // and the frames they move through (art/anim/)
   G.audio = new Audio(save.opts);
   G.cond = new Conductor(G.audio);
   hooks.seen = (sp, star) => { codexSeen(sp, star, getSpecies(sp).anomaly ? getSpecies(sp).names : null); };

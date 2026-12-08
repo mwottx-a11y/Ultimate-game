@@ -29,6 +29,9 @@ kind of creature looks, change its plan in the script (`beast`, `bird`, `biped`,
 `serpent`, `plant`, `fairy`, `blob`); a species that is more than its plan (the mushroom, the clam, the frog,
 the nurse's cap, the grimoire) is named in `VARIANT`.
 
+The same script poses each model and renders its frames of movement (walking, striking, grazing, and its back)
+to `art/anim/`: `blender -b -P tools/blender/creatures.py -- anim all`. See `art/anim/README.md`.
+
 ## What a picture has to be
 
 For a picture from anywhere else, model or painting:

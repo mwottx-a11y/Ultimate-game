@@ -5,6 +5,7 @@
 #   blender -b -P tools/blender/things.py -- all              every thing
 #   blender -b -P tools/blender/things.py -- item relic       whole groups
 #   blender -b -P tools/blender/things.py -- i_fang r_tent    some of them
+#   blender -b -P tools/blender/things.py -- anim npc         the people's frames of movement (art/anim/)
 #
 # or, inside a running Blender:  import things; things.render(['i_fang'])
 #
@@ -22,6 +23,7 @@ from creatures import V, hexrgb, mix, mul, WHITE, BLACK, INK, rot, ico, octa, co
 
 ART = os.path.join(K.ROOT, 'art')
 SS = 4                 # rendered this many times finer, then averaged down: these pictures are small
+PEOPLE_S = 8           # pixels to the art unit in a person's strip of frames (their single pictures are 7); src/gfx/anim.js is told the same
 # how each group is framed. box: fitted inside a square of `size` pixels (the game draws these 7 art units wide).
 # tall: `u` art units tall (given per thing) at `ppu` pixels to the unit, standing on the bottom edge, sides cropped.
 # Sizes are kept modest on purpose: all of this shares the game's one 2048-pixel atlas with every creature on screen.
@@ -580,21 +582,56 @@ def _(cx):
     B(cx, (0, -0.4, 2.84), 0.16, '#ffe14d', 'glow', 3.0, sub=1)
 THINGS['coinbig'] = dict(fn=lambda cx: coin(cx, (0, 0, 1.0), 0.95), group='prop', u=9)
 
-# people: one small figure, four heads, seven outfits, as the drawn ones were. pal = (hair or hat, trim, coat)
+# people: a figure about five heads tall, jointed at the hip, knee, shoulder and elbow so that it can be posed.
+# Four kinds (a capped tamer with a pack, a ponytail and a satchel, a wide hat and a capelet, long hair and a long coat)
+# in seven outfits. pal = (hat, or hair where there is no hat; trim; coat). Skin and hair go by the outfit.
 PEOPLE = (('#3b5dc9', '#ffcd75', '#e8eef4'), ('#b13e53', '#ffcd75', '#38b764'), ('#5d275d', '#73eff6', '#ef7d57'), ('#333c57', '#ff5ccd', '#566c86'), ('#ffcd75', '#b13e53', '#3b5dc9'), ('#8a5a34', '#a7f070', '#b13e53'), ('#f4f4f4', '#9a6bff', '#29366f'))
-SKIN = '#f2c9a0'
-def person(cx, kind, pal):
-    h, trim, coat = pal
-    for s in (-1, 1):
-        R(cx, (s * 0.15, 0, 0.52), (s * 0.16, 0, 0.08), 0.12, 0.1, '#566c86', 'soft'); B(cx, (s * 0.17, -0.07, 0.07), (0.13, 0.19, 0.08), '#333c57', 'soft', sub=1)
-        R(cx, (s * 0.31, 0, 1.0), (s * 0.45, -0.03, 0.62), 0.1, 0.085, coat, 'soft'); B(cx, (s * 0.46, -0.04, 0.56), 0.085, SKIN, 'soft', sub=1)
-    B(cx, (0, 0, 0.8), (0.35, 0.27, 0.36), coat, 'soft', jit=0.03); X(cx, (0, -0.02, 0.6), (0.62, 0.5, 0.09), trim, 'soft', bevel=0.02); B(cx, (0, 0, 1.06), (0.2, 0.18, 0.08), trim, 'soft', sub=1)
-    B(cx, (0, 0, 1.44), (0.4, 0.38, 0.38), SKIN, 'soft', jit=0.02)
-    for s in (-1, 1): B(cx, (s * 0.15, -0.36, 1.42), (0.045, 0.03, 0.065), INK, 'flat', sub=1, jit=0)
-    if kind == 0: B(cx, (0, 0.03, 1.66), (0.43, 0.41, 0.24), h, 'soft', sub=1, jit=0.02); X(cx, (0, -0.36, 1.6), (0.56, 0.36, 0.06), trim, 'soft', bevel=0.02)                     # a peaked cap
-    elif kind == 1: B(cx, (0, 0.08, 1.6), (0.45, 0.42, 0.3), h, 'soft', jit=0.04); B(cx, (0.0, -0.26, 1.72), (0.34, 0.14, 0.12), h, 'soft', sub=1); B(cx, (0.32, -0.1, 1.86), 0.1, trim, 'soft', sub=1)   # a fringe and a ribbon
-    elif kind == 2: disc(cx, (0, 0, 1.68), 0.7, 0.07, h, 'soft', segs=9, axis=(0, 0, 1)); R(cx, (0, 0, 1.7), (0, 0, 2.0), 0.36, 0.28, h, 'soft', segs=8); ring(cx, (0, 0, 1.76), 0.36, 0.045, trim, 'soft', axis='z', n=8)   # a wide-brimmed hat
-    else: B(cx, (0, 0.1, 1.54), (0.47, 0.42, 0.42), h, 'soft', jit=0.04); B(cx, (0, 0.22, 1.08), (0.42, 0.2, 0.52), h, 'soft', jit=0.04); B(cx, (-0.3, -0.2, 1.72), 0.08, trim, 'soft', sub=1)   # long hair
+SKINS = ('#f0c8a0', '#d9a273', '#8f5d3e', '#f3d3b4', '#c08a5e', '#e6b78c', '#a5724c')
+HAIRS = ('#4a3020', '#2a2230', '#1e1a22', '#c98a3a', '#3a2a1c', '#7a2f22', '#8d8d9c')
+TROUSER, BOOT = '#3d4663', '#4a3426'
+# a pose, in degrees: lt, rt thigh forward; lk, rk knee bent; la, ra arm forward; le, re elbow bent; ro right arm out to the side; lean the trunk forward
+STANCE = {'idle': dict(la=-4, ra=-4, le=10, re=10), 'w1': dict(lt=30, lk=14, rt=-24, rk=38, la=-26, le=14, ra=30, re=28, lean=3), 'w2': dict(rt=30, rk=14, lt=-24, lk=38, ra=-26, re=14, la=30, le=28, lean=3),
+          'cmd': dict(lt=16, lk=8, rt=-14, rk=12, la=-14, le=42, ra=132, re=10, ro=34, lean=6)}
+PEOPLE_FRONT, PEOPLE_BACK = ('idle', 'w1', 'w2', 'cmd'), ('b', 'bw1', 'bw2')
+def person(cx, kind, pal, pose='idle'):
+    hat, trim, coat = pal; j = PEOPLE.index(pal); skin = SKINS[j]; hair = hat if kind in (1, 3) else HAIRS[j]; dark = lambda c, k=0.25: mix(cl(c), INK, k)
+    q = STANCE[{'b': 'idle', 'bw1': 'w1', 'bw2': 'w2'}.get(pose, pose)]; g = lambda k: q.get(k, 0); HIP = 1.02
+    def reach(p, fwd, ln, out=0): a, o = math.radians(fwd), math.radians(out); return V(p) + V((math.sin(o), -math.sin(a) * math.cos(o), -math.cos(a) * math.cos(o))) * ln
+    for sd, t, k in ((-1, g('lt'), g('lk')), (1, g('rt'), g('rk'))):
+        hip = V((sd * 0.115, 0, HIP)); knee = reach(hip, t, 0.47); ank = reach(knee, t - k, 0.43); f = math.radians(t - k); d = V((0, -math.sin(f), -math.cos(f))); toe = V((0, -math.cos(f), math.sin(f)))
+        P(cx, [hip, knee, ank], [0.105, 0.085, 0.068], TROUSER, 'soft'); R(cx, ank - d * 0.14, ank + d * 0.07, 0.082, 0.085, BOOT, 'soft')
+        B(cx, ank + d * 0.07 + toe * 0.07, (0.085, 0.15, 0.062), BOOT, 'soft', sub=1, r=rot(x=-(t - k)))
+    with grp(cx, T(0, 0, HIP) @ rot(x=g('lean')) @ T(0, 0, -HIP)):
+        hem = 0.62 if kind == 3 else 0.9 if kind == 1 else 0.84
+        B(cx, (0, 0, 1.04), (0.2, 0.14, 0.13), TROUSER, 'soft', sub=1); R(cx, (0, 0, 1.14), (0, 0, hem), 0.2, 0.25 if kind != 3 else 0.28, coat, 'soft', segs=8)
+        B(cx, (0, 0, 1.27), (0.2, 0.14, 0.2), coat, 'soft', jit=0.02); B(cx, (0, -0.005, 1.48), (0.25, 0.155, 0.19), coat, 'soft', jit=0.02)
+        R(cx, (0, 0, 1.08), (0, 0, 1.15), 0.215, 0.215, trim, 'soft', segs=8); B(cx, (0, -0.2, 1.115), (0.045, 0.03, 0.045), GOLD, 'metal', sub=1, jit=0)     # belt and buckle
+        if kind == 3: X(cx, (0, -0.16, 1.36), (0.05, 0.04, 0.5), trim, 'soft', bevel=0.01)                                                       # the coat's facing
+        for sd, a, e, o in ((-1, g('la'), g('le'), 6), (1, g('ra'), g('re'), 6 + g('ro'))):
+            sh = V((sd * 0.27, 0, 1.56)); el = reach(sh, a, 0.33, sd * o); wr = reach(el, a + e, 0.3, sd * o * 0.6)
+            B(cx, sh, 0.105, coat, 'soft', sub=1); P(cx, [sh, el, wr], [0.085, 0.07, 0.055], coat, 'soft'); R(cx, wr + (el - wr) * 0.22, wr, 0.066, 0.062, trim, 'soft'); B(cx, wr + (wr - el) * 0.2, 0.062, skin, 'soft', sub=1)
+        R(cx, (0, 0, 1.6), (0, 0, 1.76), 0.065, 0.06, skin, 'soft'); B(cx, (0, 0, 1.655), (0.13, 0.115, 0.05), trim, 'soft', sub=1)               # neck and collar
+        B(cx, (0, -0.01, 1.93), (0.175, 0.19, 0.215), skin, 'soft', jit=0.015); B(cx, (0, -0.06, 1.8), (0.13, 0.13, 0.1), skin, 'soft', sub=1, jit=0.01)   # head and jaw
+        for sd in (-1, 1): B(cx, (sd * 0.172, 0.01, 1.92), (0.03, 0.045, 0.06), skin, 'soft', sub=1); B(cx, (sd * 0.072, -0.172, 1.945), (0.026, 0.02, 0.036), INK, 'flat', sub=1, jit=0); X(cx, (sd * 0.072, -0.178, 2.0), (0.07, 0.02, 0.016), hair, 'soft', bevel=0.0)
+        B(cx, (0, -0.2, 1.895), (0.026, 0.035, 0.04), dark(skin, 0.12), 'soft', sub=1, jit=0); X(cx, (0, -0.172, 1.82), (0.07, 0.02, 0.014), dark(skin, 0.45), 'flat', bevel=0.0)
+        if kind == 0:     # a tamer: short hair under a peaked cap, a scarf, a pack on the back
+            B(cx, (0, 0.035, 1.98), (0.19, 0.2, 0.18), hair, 'soft', jit=0.03); B(cx, (0, 0.0, 2.085), (0.2, 0.21, 0.1), hat, 'soft', sub=1, jit=0.02); X(cx, (0, -0.22, 2.05), (0.3, 0.2, 0.035), trim, 'soft', bevel=0.012, r=rot(x=-8))
+            O(cx, (0.08, -0.1, 1.64), (0.2, -0.16, 1.36), 0.12, 0.04, trim, 'soft', waist=0.5)
+            X(cx, (0, 0.21, 1.4), (0.32, 0.17, 0.4), LEATH, 'soft', bevel=0.05); X(cx, (0, 0.24, 1.6), (0.34, 0.16, 0.09), LEATH_D, 'soft', bevel=0.03)
+            for sd in (-1, 1): X(cx, (sd * 0.17, -0.08, 1.45), (0.05, 0.2, 0.3), LEATH_D, 'soft', bevel=0.01)
+        elif kind == 1:   # a fringe, a ponytail tied with a ribbon, a satchel on a strap
+            B(cx, (0, 0.035, 1.99), (0.195, 0.205, 0.2), hair, 'soft', jit=0.03); B(cx, (0, -0.13, 2.08), (0.17, 0.08, 0.07), hair, 'soft', sub=1)
+            P(cx, [(0, 0.2, 2.02), (0, 0.33, 1.9), (0.02, 0.32, 1.58)], [0.07, 0.09, 0.03], hair, 'soft'); B(cx, (0, 0.23, 2.03), 0.062, trim, 'soft', sub=1)
+            P(cx, [(-0.24, -0.1, 1.6), (0.0, -0.17, 1.32), (0.22, -0.08, 1.06)], [0.028, 0.028, 0.028], LEATH_D, 'soft', segs=4); X(cx, (0.27, -0.04, 0.98), (0.12, 0.24, 0.2), LEATH, 'soft', bevel=0.03)
+        elif kind == 2:   # hair to the collar under a wide hat, and a capelet
+            B(cx, (0, 0.05, 1.95), (0.19, 0.19, 0.2), hair, 'soft', jit=0.03); disc(cx, (0, 0, 2.08), 0.36, 0.04, hat, 'soft', segs=10, axis=(0, 0, 1)); R(cx, (0, 0, 2.09), (0, 0, 2.3), 0.19, 0.15, hat, 'soft', segs=8)
+            ring(cx, (0, 0, 2.12), 0.195, 0.03, trim, 'soft', axis='z', n=8); R(cx, (0, 0.01, 1.68), (0, 0.02, 1.4), 0.12, 0.33, dark(coat, 0.3), 'soft', segs=8)
+        else:             # long hair down the back, pinned at the side
+            B(cx, (0, 0.04, 2.0), (0.2, 0.21, 0.2), hair, 'soft', jit=0.03); B(cx, (0, 0.16, 1.68), (0.19, 0.09, 0.38), hair, 'soft', jit=0.03)
+            for sd in (-1, 1): B(cx, (sd * 0.17, -0.04, 1.82), (0.045, 0.07, 0.2), hair, 'soft', sub=1)
+            B(cx, (-0.15, -0.14, 2.08), 0.045, trim, 'soft', sub=1)
+    z0 = min(v.co.z for ob in cx.parts for v in ob.data.vertices)          # the lower foot is on the ground, whatever the pose
+    for ob in cx.parts: ob.data.transform(T(0, 0, -z0))
 for _k in range(4):
     for _j, _p in enumerate(PEOPLE): THINGS['npc%d_%d' % (_k, _j)] = dict(fn=(lambda cx, k=_k, p=_p: person(cx, k, p)), group='npc', u=19)
 
@@ -697,6 +734,17 @@ def sheet(path, sel=None, cols=8, cell=96, zoom=2, bg=(0.11, 0.1, 0.2), tint=Non
     out = bpy.data.images.new('wc_sheet', cv.shape[1], cv.shape[0], alpha=True); out.pixels.foreach_set(cv.ravel()); out.filepath_raw = path; out.file_format = 'PNG'; out.save(); bpy.data.images.remove(out)
     return cv.shape[1], cv.shape[0]
 
+def anim(sel=None):
+    """The strip of frames of each person named (all of them if none are): PEOPLE_FRONT from the front, PEOPLE_BACK
+    from behind, to art/anim/<frame>.png, as creatures.anim makes them for the creatures. -> {name: (cell w, h, n)}"""
+    out = os.path.join(ART, 'anim'); os.makedirs(out, exist_ok=True); done = {}; k = PEOPLE_S / 7
+    for n in [n for n in names(sel) if THINGS[n]['group'] == 'npc']:
+        kind, j = int(n[3]), int(n[5:])
+        def make(pose, kind=kind, j=j, n=n): K.clear(); cx = Th(n); person(cx, kind, PEOPLE[j], pose); return cx
+        frames = [(lambda p=p: make(p), 20, i == 0) for i, p in enumerate(PEOPLE_FRONT)] + [(lambda p=p: make(p), 160, i == 0) for i, p in enumerate(PEOPLE_BACK)]
+        done[n] = K.strip(os.path.join(out, n + '.png'), frames, (19 * 7 - 4) * k, 2 * k, el=12, line=1.3 * k, ink=lambda cx: (0.07, 0.055, 0.11), colours=128, room=(2.4, 1.3)); print(n, done[n], flush=True)
+    return done
+
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    print(render(args))
+    print(anim(args[1:]) if args[:1] == ['anim'] else render(args))

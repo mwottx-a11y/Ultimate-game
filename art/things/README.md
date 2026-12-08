@@ -11,7 +11,7 @@ away and the game draws that frame again, so the two can be mixed freely.
 | charms | `charm0 charm1 charm2` | `art/things/` |
 | relics and boons | `r_*`, `b_*` (the `icon` of each relic in `src/data/relics.js` and each boon in `src/sim/run.js`) | `art/things/` |
 | the world | `tree tree2 pine deadtree spire crystaltree rock basalt icerock crystal flower0-2 chest chest_open tent fire shrine gate coinbig` | `art/things/` |
-| people | `npc<kind>_<palette>`, four kinds in seven palettes | `art/things/` |
+| people | `npc<kind>_<palette>`, four kinds in seven palettes (their frames of movement are in `art/anim/`) | `art/things/` |
 | emblems | `e_*` elements, `t_*` tribes, `c_*` classes, `heart coin paw sword skull r_banner tuft tuft2` | `art/glyphs/` |
 
 The two folders differ in one way. A picture in `art/things/` is in full colour and is shown as it is. A

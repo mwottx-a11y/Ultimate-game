@@ -267,8 +267,8 @@ export class BattleScene extends Phaser.Scene {
     } else {
       const b = this.b, k = 1 - Math.exp(-dt * 16);
       for (const u of b.units) {
-        let q = this.vu.get(u.id); if (!q) { q = { x: u.x, z: u.z }; this.vu.set(u.id, q); } q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k;
-        v.units.push({ frame: A.mon(u.mon), x: q.x, z: q.z, team: u.team, hp: u.hp / u.maxHp, shield: u.shield / u.maxHp, mana: u.mana / u.st.mana, star: u.star, size: u.scale, flip: u.face, flash: u.flash > 0, lunge: u.lunge, cast: u.castT, stun: u.stunT > 0, burn: u.burnT > 0, chill: u.chillT > 0, boss: u.boss, ghost: u.summoned, dead: u.dead, elem: u.elem, idle: this.ended, shiny: u.mon.shiny, cls: getSpecies(u.mon.sp).cls, feral: getSpecies(u.mon.sp).feral });
+        let q = this.vu.get(u.id); if (!q) { q = { x: u.x, z: u.z }; this.vu.set(u.id, q); } const moving = Math.hypot(u.x - q.x, u.z - q.z) > 0.08; q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k;
+        v.units.push({ frame: A.mon(u.mon), x: q.x, z: q.z, team: u.team, hp: u.hp / u.maxHp, shield: u.shield / u.maxHp, mana: u.mana / u.st.mana, star: u.star, size: u.scale, flip: u.face, flash: u.flash > 0, lunge: u.lunge, cast: u.castT, moving, back: u.team === 0 && !this.ended, stun: u.stunT > 0, burn: u.burnT > 0, chill: u.chillT > 0, boss: u.boss, ghost: u.summoned, dead: u.dead, elem: u.elem, idle: this.ended, shiny: u.mon.shiny, cls: getSpecies(u.mon.sp).cls, feral: getSpecies(u.mon.sp).feral });
       }
       v.drop = G.cond.state.drop;
       const fo = b.focus[0]; if (fo && !fo.dead && !this.ended) { const q = this.vu.get(fo.id) || fo; v.mark = { x: q.x, z: q.z, top: 1.1 * fo.scale + 0.5 }; }
